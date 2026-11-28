@@ -81,6 +81,10 @@ kwirth-bundled.json
 /plugins/sdsf/
 /plugins/wrkactjob/
 /plugins/tasklist/
+/plugins/chapete/
+/plugins/flightmap/
+/plugins/pacman/
+/plugins/v16map/
 /providers/sugarless/
 /icons/
 /providers/service-flow/
@@ -145,6 +149,7 @@ kwirth-bundled.json
 /themes/santander/
 /logins/santander/
 /marketplace/
+/iria/
 
 # El store de un Kwirth en docker: docker-launch.cmd monta la propia carpeta como CONFIGMAPPATH y
 # SECRETPATH, asi que estos dos ficheros son ESTADO en ejecucion —usuarios y claves de acceso— y no
