@@ -64,6 +64,35 @@ Common elements you will recognise across channels:
 
 Open the gear again and choose **⏹ Stop**, or simply close the tab. Stopping a channel frees the underlying stream on the server.
 
+## A tab in a window of its own
+
+Any tab can leave kwirth's window and go to **a browser window of its own** — to put the log of one cluster on your
+second monitor while you work with Magnify on another, or to watch several clusters at once, each in its window.
+
+Open the tab's **gear** → **Tab** → **Pop out**. The new window shows **only the channel**, with a slim bar on top:
+the tab's name, its **cluster** (with the cluster's colour, so windows of different clusters are easy to tell apart)
+and **POP IN**.
+
+![A Magnify tab in a window of its own](../../_media/guide/tab-popout-window.png)
+
+It is **the same tab, alive**: nothing reconnects, the log keeps what it had already received, and a channel you start
+there runs there. Meanwhile the tab stays in kwirth's row of tabs, marked with ↗; its place says it is in its own
+window, with **SHOW WINDOW** (bring that window to the front — choosing the tab does the same) and **BRING IT BACK**.
+
+![The main window while the tab is out](../../_media/guide/tab-popout-main.png)
+
+**Bringing it back.** **POP IN** in the window, **BRING IT BACK** in kwirth, or just **closing the window**: the tab
+returns to its place, as it was. A channel that runs **other channels inside** — Magnify, with its log, shell or file
+windows — comes back **restarted**: what it opened inside while it was out belonged to that window and closed with it.
+
+Good to know:
+
+- The window **follows kwirth's light/dark mode**.
+- Closing or reloading **kwirth** closes the tabs' windows too; when you come back, the tabs are inside, as always.
+- Whether a tab was out is **not saved** in a workspace: browsers only open a window when you click.
+- **Not available in the desktop app**: there, *Pop out* is disabled.
+- If nothing opens, your browser is blocking pop-ups for kwirth: allow them and try again.
+
 ---
 
 ## The channel catalog
