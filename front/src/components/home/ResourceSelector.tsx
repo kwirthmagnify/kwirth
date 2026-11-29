@@ -526,11 +526,15 @@ const ResourceSelector: React.FC<IResourceSelectorProps> = (props:IResourceSelec
                             // the field shows the cluster, not how it is reached: that is for the open list
                             const selected = props.clusters?.find(c => c.name === name)
                             if (!selected) return name
+                            // The row of selectors aligns on the baseline, and a flex box takes its baseline from its
+                            // first item: with the icon first that was the bottom of the svg, so this control sank below
+                            // its neighbours. The icon and the dot are centred on their own and stay out of the baseline,
+                            // which is then the name's, like the text of the other selectors.
                             return (
-                                <Stack direction='row' spacing={1} sx={{ alignItems: 'center' }}>
-                                    <span style={{ lineHeight: 0 }}>{getIcon(selected, 20)}</span>
+                                <Stack direction='row' spacing={1} sx={{ alignItems: 'baseline' }}>
+                                    <span style={{ lineHeight: 0, alignSelf: 'center' }}>{getIcon(selected, 20)}</span>
                                     <span>{selected.name}</span>
-                                    <Box sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: clusterColor(selected.name).dot, flexShrink: 0 }} />
+                                    <Box sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: clusterColor(selected.name).dot, flexShrink: 0, alignSelf: 'center' }} />
                                 </Stack>
                             )
                         }}>
