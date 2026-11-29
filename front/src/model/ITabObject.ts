@@ -15,6 +15,8 @@ interface ITabObject {
     channelPaused: boolean
     channelPending: boolean
     headerEl:any
+    /** The tab's window of its own while it is out (plans/completed/tab-popout, D3: a tab is in one place at a time). */
+    popout?: Window
 }
 
 interface ITabSummary {

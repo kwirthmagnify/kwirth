@@ -20,6 +20,7 @@ import App from './App'
 import { SnackbarProvider } from 'notistack'
 import { BrowserRouter } from 'react-router-dom'
 import { installScopedStorage } from './tools/ScopedStorage'
+import { isDesktopRuntime } from './tools/runtime'
 // @ts-ignore
 import './index.css'
 
@@ -88,7 +89,7 @@ window.__kwirth_dce_factories__ = {}
 window.__kwirth_dce__ = {}
 
 //const isDesktop = true
-const isDesktop = navigator.userAgent.toLowerCase().indexOf(' electron/') >= 0 || !!(globalThis as any).__TAURI__
+const isDesktop = isDesktopRuntime()
 
 var rootPath = (window.__PUBLIC_PATH__ || '/').trim().toLowerCase()
 if (rootPath.endsWith('/')) rootPath=rootPath.substring(0,rootPath.length-1)
@@ -103,12 +104,24 @@ let backendUrl = 'http://localhost:3883'
 if (process.env.NODE_ENV==='production') backendUrl=window.location.protocol+'//'+window.location.host
 backendUrl = backendUrl + rootPath
 console.log(`Backend URL: ${backendUrl}`)
-console.log(`Getting auth`)
-let auth = await (await fetch(backendUrl + '/core/auth/method')).json()
 
 const root = ReactDOM.createRoot(
 	document.getElementById('root') as HTMLElement
 )
+
+/*
+    A tab in a window of its own (plans/completed/tab-popout): only the channel's content, painted by PopoutApp. Loaded on
+    demand, so that what Kwirth downloads on entering does not grow with it. Without '?popout=' this is not even read.
+*/
+const popoutId = new URLSearchParams(window.location.search).get('popout')
+if (popoutId) {
+	// @ts-ignore — node16 resolution asks for an extension; webpack resolves the .tsx without one, as with './App'
+	const { PopoutApp } = await import('./components/popout/PopoutApp')
+	root.render(<SnackbarProvider><PopoutApp /></SnackbarProvider>)
+}
+else {
+console.log(`Getting auth`)
+let auth = await (await fetch(backendUrl + '/core/auth/method')).json()
 
 root.render(
 	//<React.StrictMode>
@@ -119,3 +132,4 @@ root.render(
 	</BrowserRouter>
 	//</React.StrictMode>
 )
+}

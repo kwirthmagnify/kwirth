@@ -1,8 +1,8 @@
 import { useState, useRef, useEffect, useMemo } from 'react'
 
 // material & icons
-import { Alert, AppBar, Box, CircularProgress, createTheme, CssBaseline, Drawer, FormControlLabel, IconButton, PaletteMode, Snackbar, SnackbarCloseReason, Stack, Switch, Tab, Tabs, ThemeProvider, Toolbar, Tooltip, Typography } from '@mui/material'
-import { Settings as SettingsIcon, Menu, Person, Home, Notifications, NotificationsActive } from '@kwirthmagnify/kwirth-common-front/icons'
+import { Alert, AppBar, Box, Button, CircularProgress, createTheme, CssBaseline, Drawer, FormControlLabel, IconButton, PaletteMode, Snackbar, SnackbarCloseReason, Stack, Switch, Tab, Tabs, ThemeProvider, Toolbar, Tooltip, Typography } from '@mui/material'
+import { Settings as SettingsIcon, Menu, Person, Home, Notifications, NotificationsActive, Launch } from '@kwirthmagnify/kwirth-common-front/icons'
 import { AccountCircle } from './icons'
 
 // model
@@ -31,7 +31,7 @@ import { IKwirthSettings, IMarketplaceEntry, EClusterType, ESsoResult, ESignupSt
 import { SettingsUser } from './components/settings/SettingsUser'
 import { MenuTab, MenuTabOption } from './menus/MenuTab'
 import { MenuDrawer, MenuDrawerOption } from './menus/MenuDrawer'
-import { MsgBoxButtons, MsgBoxOk, MsgBoxOkError, MsgBoxYesNo } from './tools/MsgBox'
+import { MsgBoxButtons, MsgBoxOk, MsgBoxOkError, MsgBoxOkWarning, MsgBoxYesNo } from './tools/MsgBox'
 import { ERestartAction, restartNotice, dceReloadNotice } from './components/extensions/extensionRestart'
 import { IChannelSettings, Settings } from './model/Settings'
 import { FirstTimeLogin } from './components/login/FirstTimeLogin'
@@ -66,6 +66,8 @@ import { makeDceDescriptor } from './components/extensions/DceDescriptor'
 import { makeRouterDescriptor } from './components/extensions/RouterDescriptor'
 import { ensureDcesLoaded, resetDceCache } from './tools/DceLoader'
 import { frontScriptUrl } from './tools/frontScriptUrl'
+import { buildKwirthTheme } from './tools/kwirthTheme'
+import { closeAllPopouts, focusPopout, forgetPopout, isPoppedOut, popOutTab, repaintPopout } from './tools/Popout'
 import { loginDescriptor } from './components/extensions/LoginDescriptor'
 import { makePackDescriptor } from './components/extensions/PackDescriptor'
 import { LoginExtensionPage } from './components/login/LoginExtensionPage'
@@ -148,130 +150,7 @@ const App: React.FC<IAppProps> = (props:IAppProps) => {
     const [installedThemes, setInstalledThemes] = useState<{id: string, name: string, displayName?: string}[]>([])
     const [installedHomepages, setInstalledHomepages] = useState<{id: string, name: string, displayName?: string}[]>([])
     const [themeReady, setThemeReady] = useState(() => !localStorage.getItem('kwirth.theme'))
-    const theme = useMemo( () => (activeThemeName && window.__kwirth_themes__?.[activeThemeName])
-        ? createTheme(window.__kwirth_themes__[activeThemeName].getThemeOptions(mode))
-        : createTheme({
-        cssVariables: true,
-        palette: { mode },
-        components: {
-            MuiCardHeader: {
-                styleOverrides: {
-                    root: ({ theme }) => ({
-                        backgroundColor: theme.palette.mode === 'dark' 
-                            ? theme.palette.grey[900] 
-                            : theme.palette.grey[100],
-                        borderBottom: `1px solid ${theme.palette.divider}`,
-                    })
-                }
-            },
-
-            MuiPaper: {
-                styleOverrides: {
-                    root: ({ theme }) => ({
-                        // We remove the white elevation overlay in dark mode
-                        backgroundImage: 'none !important', 
-                        // In dark mode we use our own dark grey from the cards
-                        backgroundColor: theme.palette.mode === 'dark' 
-                            ? theme.palette.grey[900] 
-                            : theme.palette.background.paper,
-                    }),
-                },
-            },
-
-            MuiDialog: {
-                defaultProps: {
-                    slotProps: {
-                        transition: {
-                            onExit: () => { (document.activeElement as HTMLElement)?.blur() }
-                        }
-                    }
-                },
-                styleOverrides: {
-                    root: ({ theme }) => ({
-                        border: '1px',
-                        borderColor: '#333',
-                        borderStyle: 'solid',
-                    }),
-                    paper: ({ theme }) => ({
-                        backgroundImage: 'none !important',
-                        backgroundColor: theme.palette.mode === 'dark' ? '#121212' : '#fff',
-                    }),
-                },
-            },
-
-            MuiDialogTitle: {
-                styleOverrides: {
-                    root: ({ theme }) => ({
-                        '&.MuiDialogTitle-root': {
-                            backgroundColor: theme.palette.mode === 'dark' 
-                                ? theme.palette.grey[900] 
-                                : theme.palette.grey[100],
-                            backgroundImage: 'none !important',
-                            borderBottom: `1px solid ${theme.palette.divider}`,
-                            paddingTop: theme.spacing(1),
-                            paddingBottom: theme.spacing(1),
-                            color: theme.palette.text.primary,
-                        }
-                    }),
-                },
-            },
-
-            MuiDialogContent: {
-                styleOverrides: {
-                    root: ({ theme }) => ({
-                        '.MuiDialogTitle-root + &': {
-                            paddingTop: theme.spacing(2),
-                        },
-                        '&.MuiDialogContent-dividers': {
-                            borderColor: theme.palette.divider,
-                        }
-                    }),
-                },
-            },
-
-            MuiDialogActions: {
-                styleOverrides: {
-                    root: ({ theme }) => ({
-                        backgroundColor: theme.palette.mode === 'dark' 
-                            ? theme.palette.grey[900] 
-                            : theme.palette.grey[50], // Un gris muy ligero en Light
-                        borderTop: `1px solid ${theme.palette.divider}`,
-                        padding: theme.spacing(1.5, 2),
-                    }),
-                },
-            },
-
-            MuiAppBar: {
-                styleOverrides: {
-                    root: ({ theme }) => ({
-                        backgroundImage: 'none',
-                        backgroundColor: theme.palette.mode === 'dark'
-                            ? theme.palette.grey[900]
-                            : theme.palette.primary.main,
-                    }),
-                },
-            },
-
-            MuiCssBaseline: {
-                styleOverrides: (theme) => ({
-                    '::-webkit-scrollbar': {
-                        width: '8px',
-                        height: '8px',
-                    },
-                    '::-webkit-scrollbar-thumb': {
-                        backgroundColor: theme.palette.mode === 'dark' ? 'rgba(255,255,255,0.25)' : 'rgba(0,0,0,0.25)',
-                        borderRadius: '4px',
-                    },
-                    '::-webkit-scrollbar-track': {
-                        background: 'transparent',
-                    },
-                    '::-webkit-scrollbar-corner': {
-                        background: 'transparent',
-                    },
-                }),
-            },
-        },
-    }), [mode, activeThemeName])
+    const theme = useMemo(() => buildKwirthTheme(mode, activeThemeName), [mode, activeThemeName])
 
     const [frontChannels, setFrontChannels] = useState<Map<string, TChannelConstructor>>(new Map())
     /*
@@ -380,6 +259,13 @@ const App: React.FC<IAppProps> = (props:IAppProps) => {
     const themeNameMounted = useRef(false)
 
     useEffect(() => { localStorage.setItem('kwirth.mode', mode) }, [mode])
+
+    // Closing or reloading Kwirth closes the tabs' windows of their own: the tabs live here (plans/completed/tab-popout, D7)
+    useEffect(() => {
+        const onPageHide = () => closeAllPopouts(tabs.current)
+        window.addEventListener('pagehide', onPageHide)
+        return () => window.removeEventListener('pagehide', onPageHide)
+    }, [])
     useEffect(() => {
         if (!themeNameMounted.current) { themeNameMounted.current = true; return }
         if (activeThemeName) localStorage.setItem('kwirth.theme', activeThemeName)
@@ -1729,6 +1615,8 @@ const App: React.FC<IAppProps> = (props:IAppProps) => {
                 if (cluster) setUsablechannels(cluster)
             }
             selectedTab.current = newTab
+            // choosing a tab that is in its own window brings that window to the front (plans/completed/tab-popout, D5)
+            if (isPoppedOut(newTab)) focusPopout(newTab)
         }
         else {
             selectedTab.current = undefined
@@ -1764,7 +1652,11 @@ const App: React.FC<IAppProps> = (props:IAppProps) => {
             if (!tab || !tab.channel || !tab.channelObject) return
             let refresh = tab.channel.processChannelMessage(tab.channelObject, wsEvent)
             if (refresh.action === EChannelRefreshAction.REFRESH) {
-                if (selectedTab?.current?.name === tab.name) {
+                // a tab in its own window is painted there (plans/completed/tab-popout); here it only shows where it is
+                if (tab.popout) {
+                    repaintPopout(tab)
+                }
+                else if (selectedTab?.current?.name === tab.name) {
                     setChannelMessageAction({action: EChannelRefreshAction.REFRESH})
                 }
                 else {
@@ -2079,6 +1971,8 @@ const App: React.FC<IAppProps> = (props:IAppProps) => {
     }
 
     const removeTab = (tab:ITabObject) => {
+        // a tab that goes away takes its window of its own with it (plans/completed/tab-popout)
+        forgetPopout(tab)
         if (tab.ws) {
             tab.ws.onopen = null
             tab.ws.onerror = null
@@ -2089,6 +1983,43 @@ const App: React.FC<IAppProps> = (props:IAppProps) => {
         if (tab.reconnectRef) clearInterval(tab.reconnectRef)   // stop any in-flight reconnect retry loop
         if (tab.channelObject) stopTabChannel(tab)
         tab.ws?.close()     // the STOP above leaves first: a socket flushes what is queued before its close frame
+    }
+
+    /*
+        A tab in a window of its own (plans/completed/tab-popout). It stays alive here — WebSocket, channelObject, data — and the
+        new window paints it with the plugin's code loaded THERE. Called from the menu's click: the browser only lets a
+        click open a window.
+    */
+    const popOut = (tab: ITabObject) => {
+        setAnchorMenuTab(null)
+        const opened = popOutTab(tab, {
+            backendUrl,
+            accessString,
+            channelId: tab.channel.channelId,
+            channelVersion: undefined,
+            usesFrontChannels: tab.channel.requirements.frontChannels === true,
+            channelObject: tab.channelObject,
+            tabName: tab.name,
+            clusterName: tab.channelObject.clusterName,
+            themeId: activeThemeName,
+            popIn: () => popIn(tab)
+        })
+        if (!opened) setMsgBox(MsgBoxOkWarning('Pop out', 'The browser did not open the window: allow pop-ups for Kwirth and try again.', setMsgBox))
+        setChannelMessageAction({ action: EChannelRefreshAction.REFRESH })
+    }
+
+    /*
+        Back to the main window — from its Pop in button or from closing it (D6). A channel that embeds others comes back
+        RESTARTED (D10): what it opened inside while out belonged to that window and died with it.
+    */
+    const popIn = (tab: ITabObject) => {
+        if (!forgetPopout(tab)) return
+        if (tab.channel.requirements.frontChannels === true && tab.channelStarted) {
+            const cluster = clusters.find(c => c.name === tab.channelObject.clusterName)
+            stopTabChannel(tab)
+            if (cluster) startTabChannel(tab, cluster)
+        }
+        setChannelMessageAction({ action: EChannelRefreshAction.REFRESH })
     }
 
     const onClickTabRemove = () => {
@@ -2177,6 +2108,9 @@ const App: React.FC<IAppProps> = (props:IAppProps) => {
                 break
             case MenuTabOption.FullScreen:
                 setFullscreenTab(selectedTab.current)
+                break
+            case MenuTabOption.PopOut:
+                if (selectedTab.current) popOut(selectedTab.current)
                 break
             case MenuTabOption.ChannelStart:
                 onClickChannelStart()
@@ -2679,7 +2613,8 @@ const App: React.FC<IAppProps> = (props:IAppProps) => {
         if (tab.channel) icon = getChannelIconOf(tab.channel)
         let name = tab.name
         if (name.length>20) name = tab.name.slice(0, 8) + '...' + tab.name.slice(-8)
-        return <>{icon}&nbsp;{name}</>
+        // a tab in its own window says so (plans/completed/tab-popout, D5)
+        return <>{icon}&nbsp;{name}{isPoppedOut(tab) && <>&nbsp;<Launch sx={{ fontSize: 14 }} titleAccess='In its own window' /></>}</>
     }
 
     const hasAdminScope = () => {
@@ -3108,6 +3043,18 @@ const App: React.FC<IAppProps> = (props:IAppProps) => {
                                 // into a copy): webSocket is assigned later on the original object (on socket connect), and
                                 // channels that wire handlers once — e.g. magnify's create/edit/delete — would otherwise
                                 // capture a stale copy whose webSocket is undefined.
+                                // A tab in its own window is painted THERE (plans/completed/tab-popout): here, where it is and the way back
+                                const outTab = selectedTab.current
+                                if (outTab && isPoppedOut(outTab)) return (
+                                    <Stack spacing={2} sx={{ alignItems: 'center', mt: '20vh' }} data-testid='popout-placeholder'>
+                                        <Launch fontSize='large' color='disabled' />
+                                        <Typography>This tab is in its own window.</Typography>
+                                        <Stack direction='row' spacing={1}>
+                                            <Button variant='outlined' size='small' onClick={() => focusPopout(outTab)}>Show window</Button>
+                                            <Button variant='outlined' size='small' onClick={() => popIn(outTab)}>Bring it back</Button>
+                                        </Stack>
+                                    </Stack>
+                                )
                                 const co = selectedTab.current?.channelObject
                                 const tabForFullscreen = selectedTab.current
                                 if (co) {

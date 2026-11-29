@@ -1,6 +1,7 @@
 import React from 'react'
-import { Collapse, Divider, Menu, MenuItem, MenuList, Typography } from '@mui/material'
-import { Check, Pause, PlayArrow, Delete, Stop, ExpandLess, ExpandMore, DriveFileRenameOutline, Info, FactCheck } from '@kwirthmagnify/kwirth-common-front/icons'
+import { Collapse, Divider, Menu, MenuItem, MenuList, Tooltip, Typography } from '@mui/material'
+import { Check, Pause, PlayArrow, Delete, Stop, ExpandLess, ExpandMore, DriveFileRenameOutline, Info, FactCheck, Launch } from '@kwirthmagnify/kwirth-common-front/icons'
+import { isDesktopRuntime } from '../tools/runtime'
 import { Fullscreen } from '../icons'
 import { KeyboardArrowLeft, KeyboardArrowRight, KeyboardDoubleArrowLeft, KeyboardDoubleArrowRight } from './icons'
 import { ITabObject } from '../model/ITabObject'
@@ -17,6 +18,7 @@ enum MenuTabOption {
     TabRemove,
     TabRestoreParameters,
     FullScreen,
+    PopOut,
     ChannelStart,
     ChannelPause,
     ChannelStop,
@@ -38,6 +40,15 @@ const MenuTab: React.FC<IMenuTabProps> = (props:IMenuTabProps) => {
 
     const pauseable = props.backChannels.find(c => c.id === props.selectedTab?.channel.channelId)
 
+    // why 'Pop out' cannot be used for this tab, or undefined when it can
+    const popOutDisabledReason = isDesktopRuntime()
+        ? 'Not available in the desktop app'
+        : props.selectedTabIndex < 0
+            ? 'No tab selected'
+            : props.selectedTab?.popout && !props.selectedTab.popout.closed
+                ? 'This tab is already in its own window'
+                : undefined
+
     return <Menu anchorEl={props.anchorMenuTab} open={Boolean(props.anchorMenuTab)} onClose={props.onClose}>
         <MenuList dense sx={{width:'40vh'}}>
             <MenuItem key='subtab' onClick={() => setSubmenuTabOpen(!subMenuTabOpen)} sx={{pl:3}}>Tab<Typography sx={{flexGrow:1}}></Typography>{subMenuTabOpen ? <ExpandLess/> : <ExpandMore/>}</MenuItem>
@@ -52,6 +63,12 @@ const MenuTab: React.FC<IMenuTabProps> = (props:IMenuTabProps) => {
                 <MenuItem key='tabrm' onClick={() => props.optionSelected(MenuTabOption.TabRemove)} sx={{pl:5}}><Delete/>&nbsp;Remove</MenuItem>
                 <MenuItem key='restoreparms' onClick={() => props.optionSelected(MenuTabOption.TabRestoreParameters)} sx={{pl:5}}><FactCheck/>&nbsp;Restore tab parameters</MenuItem>
                 <MenuItem key='fullscreen' onClick={() => props.optionSelected(MenuTabOption.FullScreen)} sx={{pl:5}}><Fullscreen/>&nbsp;Full screen (Ctrl+Shift+Enter)</MenuItem>
+                {/* Always there; disabled, with the reason, where it cannot be done (plans/completed/tab-popout, D9) */}
+                <Tooltip title={popOutDisabledReason ?? ''} placement='right'>
+                    <span>
+                        <MenuItem key='popout' onClick={() => props.optionSelected(MenuTabOption.PopOut)} disabled={popOutDisabledReason !== undefined} sx={{pl:5}}><Launch/>&nbsp;Pop out</MenuItem>
+                    </span>
+                </Tooltip>
             </Collapse>
             
             <MenuItem key='channelstart' onClick={() => props.optionSelected(MenuTabOption.ChannelStart)} disabled={props.selectedTab?.channelStarted}><PlayArrow/>&nbsp;Start</MenuItem>
