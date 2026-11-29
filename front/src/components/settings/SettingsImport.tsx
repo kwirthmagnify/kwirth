@@ -6,6 +6,7 @@ import { IConfigBundle, IImportPreviewEntry, IImportReport, EBundleEntryStatus,
     CONFIG_BUNDLE_KIND, CORE_SETTINGS_KEY, CORE_SHARED_AI_KEY, bundleEntryKey } from '@kwirthmagnify/kwirth-common'
 import { SessionContext, SessionContextType } from '../../model/SessionContext'
 import { addPostAuthorization } from '../../tools/AuthorizationManagement'
+import { MsgBoxOk, MsgBoxOkError, MsgBoxOkWarning } from '../../tools/MsgBox'
 import { ISelectableItem, groupOf, coreItems, SelectionList } from './PortabilityShared'
 
 /*
@@ -35,7 +36,7 @@ const sePuedeAplicar = (status: EBundleEntryStatus): boolean =>
 const SettingsImport: React.FC<ISettingsImportProps> = (props: ISettingsImportProps) => {
     const [loading, setLoading] = useState(false)
     const [error, setError] = useState('')
-    const [result, setResult] = useState<string|undefined>(undefined)
+    const [msgBox, setMsgBox] = useState(<></>)
     const [importBundle, setImportBundle] = useState<IConfigBundle|undefined>(undefined)
     const [importPreview, setImportPreview] = useState<IImportPreviewEntry[]>([])
     const [selected, setSelected] = useState<Set<string>>(new Set())
@@ -44,7 +45,7 @@ const SettingsImport: React.FC<ISettingsImportProps> = (props: ISettingsImportPr
 
     // Reading the file imports NOTHING yet: it opens the list so you can choose what goes in.
     const openImport = async (file: File) => {
-        setError(''); setResult(undefined); setLoading(true)
+        setError(''); setLoading(true)
         try {
             const parsed = JSON.parse(await file.text()) as { kind?: string }
             if (parsed?.kind !== CONFIG_BUNDLE_KIND) {
@@ -122,14 +123,14 @@ const SettingsImport: React.FC<ISettingsImportProps> = (props: ISettingsImportPr
         return next
     })
 
+    // What the Import did is said in a message box: an Alert under the list ended up out of sight
     const doImport = async () => {
         if (!importBundle) return
-        setError(''); setResult(undefined)
         try {
             const payload = JSON.stringify({ bundle: importBundle, include: [...selected] })
             const response = await fetch(`${props.clusterUrl}/core/config-bundle/import`, addPostAuthorization(props.accessString, payload))
             if (!response.ok) {
-                setError(`Could not apply the configuration (${response.status}).`)
+                setMsgBox(MsgBoxOkError('Kwirth import', `Could not apply the configuration (${response.status}).`, setMsgBox))
                 return
             }
             /*
@@ -139,12 +140,15 @@ const SettingsImport: React.FC<ISettingsImportProps> = (props: ISettingsImportPr
             */
             const report = await response.json() as IImportReport
             const failed = report.entries.filter(e => e.error || !e.result)
-            setResult(failed.length === 0
-                ? `Configuration applied: ${report.entries.length} extension(s) and ${report.coreApplied.length} of Kwirth's own.`
-                : `${report.entries.length - failed.length} of ${report.entries.length} extension(s) applied; ` + failed.map(f => `${f.id}: ${f.error ?? f.status}`).join('; '))
+            if (failed.length === 0) {
+                setMsgBox(MsgBoxOk('Kwirth import', `Configuration applied: ${report.entries.length} extension(s) and ${report.coreApplied.length} of Kwirth's own.`, setMsgBox))
+            }
+            else {
+                setMsgBox(MsgBoxOkWarning('Kwirth import', `${report.entries.length - failed.length} of ${report.entries.length} extension(s) applied; ` + failed.map(f => `${f.id}: ${f.error ?? f.status}`).join('; '), setMsgBox))
+            }
         }
         catch {
-            setError('Could not reach Kwirth to apply the configuration.')
+            setMsgBox(MsgBoxOkError('Kwirth import', 'Could not reach Kwirth to apply the configuration.', setMsgBox))
         }
     }
 
@@ -170,7 +174,6 @@ const SettingsImport: React.FC<ISettingsImportProps> = (props: ISettingsImportPr
 
                 { !loading && importBundle && <SelectionList items={importItems()} selected={selected} onToggle={toggle} disabled={notApplicable} /> }
 
-                { result && <Alert severity='info' sx={{ mt: 2 }} onClose={() => setResult(undefined)}>{result}</Alert> }
                 { error !== '' && <Alert severity='error' sx={{ mt: 2 }}>{error}</Alert> }
             </DialogContent>
             <DialogActions sx={{ justifyContent: 'space-between', px: 2 }}>
@@ -178,6 +181,7 @@ const SettingsImport: React.FC<ISettingsImportProps> = (props: ISettingsImportPr
                 { !importBundle && <span /> }
                 <Button variant='outlined' size='small' onClick={props.onClose}>Close</Button>
             </DialogActions>
+            { msgBox }
         </Dialog>
     );
 }

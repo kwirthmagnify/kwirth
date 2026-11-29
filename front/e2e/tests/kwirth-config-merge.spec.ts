@@ -132,6 +132,10 @@ test('🔴 the same configuration with and without credentials has nothing to de
     await exportDialog.getByLabel(/Include credentials/).check()
     const [exported] = await Promise.all([page.waitForEvent('download'), exportDialog.getByRole('button', { name: 'Export', exact: true }).click()])
     const content = readFileSync(await exported.path(), 'utf8')
+    // the result is said in a message box, on top of the dialog
+    const done = page.getByRole('dialog').filter({ hasText: 'Configuration exported.' })
+    await expect(done).toBeVisible({ timeout: CARGA })
+    await done.getByRole('button', { name: /^ok$/i }).click()
     await exportDialog.locator('.MuiDialogActions-root').getByRole('button', { name: 'Close', exact: true }).click({ timeout: CARGA })
     await dismissOpenDialogs(page)
 

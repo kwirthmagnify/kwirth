@@ -5,6 +5,7 @@ import { DialogTitleHelp, docsUrl } from '@kwirthmagnify/kwirth-common-front'
 import { IConfigBundle, IExportableEntry, EBundleEntryStatus, CORE_SETTINGS_KEY, CORE_SHARED_AI_KEY, bundleEntryKey } from '@kwirthmagnify/kwirth-common'
 import { SessionContext, SessionContextType } from '../../model/SessionContext'
 import { addGetAuthorization } from '../../tools/AuthorizationManagement'
+import { MsgBoxOk, MsgBoxOkError } from '../../tools/MsgBox'
 import { ISelectableItem, groupOf, coreItems, SelectionList } from './PortabilityShared'
 
 /*
@@ -24,7 +25,7 @@ interface ISettingsExportProps {
 const SettingsExport: React.FC<ISettingsExportProps> = (props: ISettingsExportProps) => {
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState('')
-    const [result, setResult] = useState<string|undefined>(undefined)
+    const [msgBox, setMsgBox] = useState(<></>)
     const [extensions, setExtensions] = useState<IExportableEntry[]>([])
     const [selected, setSelected] = useState<Set<string>>(new Set())
     const [withCredentials, setWithCredentials] = useState(false)
@@ -108,8 +109,8 @@ const SettingsExport: React.FC<ISettingsExportProps> = (props: ISettingsExportPr
         return next
     })
 
+    // What the Export did is said in a message box: an Alert under the list ended up out of sight
     const doExport = async () => {
-        setError(''); setResult(undefined)
         // The bundle is built by the BACK END — it is what can ask each extension for its own.
         const chosen = [
             ...(selected.has(CORE_SETTINGS_KEY) ? [CORE_SETTINGS_KEY] : []),
@@ -120,7 +121,7 @@ const SettingsExport: React.FC<ISettingsExportProps> = (props: ISettingsExportPr
             const query = `include=${encodeURIComponent(chosen.join(','))}&credentials=${withCredentials}`
             const response = await fetch(`${props.clusterUrl}/core/config-bundle/export?${query}`, addGetAuthorization(props.accessString))
             if (!response.ok) {
-                setError(`Could not build the configuration file (${response.status}).`)
+                setMsgBox(MsgBoxOkError('Kwirth export', `Could not build the configuration file (${response.status}).`, setMsgBox))
                 return
             }
             const bundle = await response.json() as IConfigBundle
@@ -134,10 +135,10 @@ const SettingsExport: React.FC<ISettingsExportProps> = (props: ISettingsExportPr
             link.download = 'kwirth-config.json'
             link.click()
             URL.revokeObjectURL(link.href)
-            setResult('Configuration exported.')
+            setMsgBox(MsgBoxOk('Kwirth export', 'Configuration exported.', setMsgBox))
         }
         catch {
-            setError('Could not reach Kwirth to build the configuration file.')
+            setMsgBox(MsgBoxOkError('Kwirth export', 'Could not reach Kwirth to build the configuration file.', setMsgBox))
         }
     }
 
@@ -166,13 +167,13 @@ const SettingsExport: React.FC<ISettingsExportProps> = (props: ISettingsExportPr
                         label={<Typography variant='body2'>Include credentials (tokens, passwords and API keys)</Typography>} />
                 </> }
 
-                { result && <Alert severity='info' sx={{ mt: 2 }} onClose={() => setResult(undefined)}>{result}</Alert> }
                 { error !== '' && <Alert severity='error' sx={{ mt: 2 }}>{error}</Alert> }
             </DialogContent>
             <DialogActions sx={{ justifyContent: 'space-between' }}>
                 <Button variant='outlined' startIcon={<Download />} disabled={loading || error !== ''} onClick={doExport}>Export</Button>
                 <Button variant='outlined' onClick={props.onClose}>Close</Button>
             </DialogActions>
+            { msgBox }
         </Dialog>
     );
 }
