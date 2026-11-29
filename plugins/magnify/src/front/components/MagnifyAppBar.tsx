@@ -1,7 +1,7 @@
 import { AppBar, Box, Divider, Drawer, IconButton, List, ListItemButton, ListItemIcon, ListItemText, Stack, Theme, Toolbar, Tooltip, Typography } from '@mui/material'
 import { Area, AreaChart } from 'recharts'
 import { FullscreenExit, Menu as MenuIcon, Search } from '@kwirthmagnify/kwirth-common-front/icons'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { IChannelObject } from '@kwirthmagnify/kwirth-common-front'
 import { IMagnifyData } from '../MagnifyData'
 import { clusterColor } from '../CoreHelpers'
@@ -24,12 +24,31 @@ interface IMagnifyAppBarProps {
  * Pattern shared with Montag / Agora / Iter: sticky AppBar, zIndex 1300, brand + cluster name
  * on the left, metrics + cluster URL on the right. Returns null when not fullscreen or on desktop.
  */
+// Whether an element is drawn inside a box with a transform: such a box is where its 'position: fixed' is measured from.
+const insideTransformedBox = (element: HTMLElement | null): boolean => {
+    for (let node = element?.parentElement; node && node !== document.body; node = node.parentElement) {
+        if (getComputedStyle(node).transform !== 'none') return true
+    }
+    return false
+}
+
 const MagnifyAppBar: React.FC<IMagnifyAppBarProps> = (props: IMagnifyAppBarProps) => {
     const isFullscreen = (props.channelObject as unknown as { isFullscreen?: boolean }).isFullscreen === true
     // Desktop (Electron/Tauri) has its own chrome — no AppBar.
     if (!isFullscreen || props.channelObject.isDesktop) return null
 
     const [drawerOpen, setDrawerOpen] = useState(false)
+    /*
+        Inside another plugin's window (KubernetesXP), the tab is drawn in a box with a transform: that box is where
+        'position: fixed' is measured from. The drawer is then drawn in place, not in a portal on the body, so it opens
+        inside the window and not at the page's edge. Looked at when it opens.
+    */
+    const barRef = useRef<HTMLElement>(null)
+    const [inWindow, setInWindow] = useState(false)
+    const openDrawer = () => {
+        setInWindow(insideTransformedBox(barRef.current))
+        setDrawerOpen(true)
+    }
 
     const magnifyData = props.channelObject.data as IMagnifyData
     const metrics = magnifyData?.metricsCluster ?? []
@@ -50,9 +69,9 @@ const MagnifyAppBar: React.FC<IMagnifyAppBarProps> = (props: IMagnifyAppBarProps
     const onBar = (dark: 'primary' | 'secondary') => (theme: Theme) => theme.palette.mode === 'light' ? '#fff' : theme.palette.text[dark]
 
     return (
-        <AppBar position='sticky' color='default' elevation={1} sx={{ zIndex: 1300 }}>
+        <AppBar ref={barRef} position='sticky' color='default' elevation={1} sx={{ zIndex: 1300 }}>
             <Toolbar sx={{ gap: 1.5 }}>
-                <IconButton size='small' onClick={() => setDrawerOpen(true)}><MenuIcon fontSize='small' /></IconButton>
+                <IconButton size='small' onClick={openDrawer}><MenuIcon fontSize='small' /></IconButton>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                     <Search />
                     {/* the brand as the website writes it: '[k]' in grey, 'wirth' in orange */}
@@ -120,11 +139,12 @@ const MagnifyAppBar: React.FC<IMagnifyAppBarProps> = (props: IMagnifyAppBarProps
                         color: onBar('secondary'),
                         ml: 1
                     }}>{props.channelObject.clusterUrl}</Typography>}
-                <Tooltip title='Exit fullscreen'>
+                {/* only where there is a full screen to leave (not inside another plugin's window) */}
+                {props.channelObject.exitFullscreen && <Tooltip title='Exit fullscreen'>
                     <IconButton size='small' onClick={() => props.channelObject.exitFullscreen?.()}><FullscreenExit fontSize='small' /></IconButton>
-                </Tooltip>
+                </Tooltip>}
             </Toolbar>
-            <Drawer anchor='left' open={drawerOpen} onClose={() => setDrawerOpen(false)}>
+            <Drawer anchor='left' open={drawerOpen} onClose={() => setDrawerOpen(false)} disablePortal={inWindow}>
                 <Box sx={{ width: 250 }}>
                     <Typography variant='subtitle1' sx={{ fontWeight: 700, px: 2, py: 1.5 }}>Clusters</Typography>
                     <Divider />
@@ -134,7 +154,8 @@ const MagnifyAppBar: React.FC<IMagnifyAppBarProps> = (props: IMagnifyAppBarProps
                             return (
                                 <ListItemButton
                                     key={cluster.name}
-                                    disabled={!reachable}
+                                    // no switching where Kwirth does not lend it (inside another plugin's window)
+                                    disabled={!reachable || !props.channelObject.switchCluster}
                                     selected={cluster.name === props.channelObject.clusterName}
                                     onClick={() => {
                                         props.channelObject.switchCluster?.(cluster.name)
