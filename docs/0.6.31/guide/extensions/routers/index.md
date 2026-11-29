@@ -70,7 +70,7 @@ with one of its users (the sign-in goes through the route too) — plus:
 | Field | What |
 |---|---|
 | **Route** | *Direct* (the default) or one of the routers installed in your Kwirth |
-| **Cluster UID** | The target cluster's uid. It cannot be discovered without the route, so it is typed in: it is the **Id** that cluster shows for itself in its own *Manage cluster list* |
+| **Cluster UID** | The target cluster's uid. It cannot be discovered without the route, so it is typed in: it is the **Id** that cluster shows for itself in its own *Manage cluster list*, and in *Cluster Info* on its homepage (expand the cluster card), with a button to copy it |
 
 ![A routed cluster-list entry](../../../_media/guide/manage-clusters-route.png)
 

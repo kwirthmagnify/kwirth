@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { Box, Card, CardContent, CardHeader, Collapse, Divider, Fade, IconButton, Stack, Tooltip, Typography } from '@mui/material'
 import { IWorkspaceSummary } from '../../model/IWorkspace'
 import { ITabSummary } from '../../model/ITabObject'
-import { Delete, ExpandLess, ExpandMore, FactCheck, Launch } from '@kwirthmagnify/kwirth-common-front/icons'
+import { ContentCopy, Delete, ExpandLess, ExpandMore, FactCheck, Launch } from '@kwirthmagnify/kwirth-common-front/icons'
 import { Star } from '../../icons'
 
 import { IHomepageProps } from '@kwirthmagnify/kwirth-common-front'
@@ -501,6 +501,18 @@ const Homepage: React.FC<IHomepageProps> = (props:IHomepageProps) => {
                                     fontSize: 20
                                 }}><b>Cluster Info</b></Typography>
                                 <Typography><b>Name: </b>{props.cluster?.clusterInfo?.name}</Typography>
+                                {/* The cluster's uid: what another Kwirth types as 'Cluster UID' to reach this one through a router */}
+                                <Stack direction={'row'} sx={{ alignItems: 'center' }}>
+                                    <Typography sx={{ whiteSpace: 'nowrap' }}><b>Id: </b>{props.cluster?.id}</Typography>
+                                    <Tooltip title='Copy the id (it is the Cluster UID a routed entry asks for)'>
+                                        <span>
+                                            <IconButton size='small' disabled={!props.cluster?.id} aria-label='Copy cluster id'
+                                                onClick={() => { if (props.cluster?.id) void navigator.clipboard.writeText(props.cluster.id) }}>
+                                                <ContentCopy fontSize='inherit' />
+                                            </IconButton>
+                                        </span>
+                                    </Tooltip>
+                                </Stack>
                                 <Stack direction={'row'} sx={{
                                     alignItems: 'center'
                                 }}>
