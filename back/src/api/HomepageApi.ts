@@ -3,6 +3,7 @@ import { HomepageManager } from '../tools/HomepageManager'
 import { ELogComponent, logError, logInfo } from '../tools/Logging'
 import { ApiKeyApi } from './ApiKeyApi'
 import { AuthorizationManagement } from '../tools/AuthorizationManagement'
+import { frontCacheControl, isCacheableFrontRequest, sendFrontScript } from '../tools/FrontScript'
 
 export class HomepageApi {
     router: Router
@@ -69,14 +70,12 @@ export class HomepageApi {
                 if (this.homepageManager.isDevHomepage(req.params.id)) {
                     const code = this.homepageManager.getDevFrontJs(req.params.id)
                     if (!code) return void res.status(404).json({ error: 'Dev homepage front.js not found' })
-                    res.setHeader('Content-Type', 'application/javascript')
-                    res.setHeader('Cache-Control', 'no-store')
-                    return res.send(code)
+                    return sendFrontScript(req, res, code, frontCacheControl(true, false))
                 }
                 const code = await this.homepageManager.getFrontJs(req.params.id)
                 if (!code) return void res.status(404).json({ error: 'Homepage not found' })
-                res.setHeader('Content-Type', 'application/javascript')
-                res.send(code)
+                const installed = (await this.homepageManager.listInstalled()).find(h => h.id === req.params.id)?.version
+                sendFrontScript(req, res, code, frontCacheControl(false, isCacheableFrontRequest(req, installed)))
             } catch (err) {
                 res.status(500).json({ error: String(err) })
             }

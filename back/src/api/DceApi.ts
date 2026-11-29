@@ -3,6 +3,7 @@ import { DceManager } from '../tools/DceManager'
 import { ELogComponent, logError, logInfo } from '../tools/Logging'
 import { ApiKeyApi } from './ApiKeyApi'
 import { AuthorizationManagement } from '../tools/AuthorizationManagement'
+import { frontCacheControl, isCacheableFrontRequest, sendFrontScript } from '../tools/FrontScript'
 
 /*
     API of the `dce` type (plan: plans/completed/dce/PLAN.md, S1), mounted at /core/dces.
@@ -41,9 +42,8 @@ export class DceApi {
             try {
                 const code = await this.manager.getFrontJs(req.params.id)
                 if (!code) return void res.status(404).json({ error: 'DCE front.js not found' })
-                res.setHeader('Content-Type', 'application/javascript')
-                if (this.manager.isDevDce(req.params.id)) res.setHeader('Cache-Control', 'no-store')
-                res.send(code)
+                const installed = (await this.manager.listInstalled()).find(d => d.id === req.params.id)?.version
+                sendFrontScript(req, res, code, frontCacheControl(this.manager.isDevDce(req.params.id), isCacheableFrontRequest(req, installed)))
             }
             catch (err) {
                 res.status(500).json({ error: String(err) })

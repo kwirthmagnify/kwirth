@@ -1,5 +1,6 @@
 import { EDceState } from '@kwirthmagnify/kwirth-common'
 import { addGetAuthorization } from './AuthorizationManagement'
+import { frontScriptUrl } from './frontScriptUrl'
 
 /*
     The DCEs' front end, loaded ONCE and before any extension that may consume them
@@ -22,6 +23,7 @@ import { addGetAuthorization } from './AuthorizationManagement'
 
 interface IDceListEntry {
     id: string
+    version?: string
     hasFront?: boolean
 }
 
@@ -38,12 +40,13 @@ let loading: Promise<void> | undefined
  * It NEVER rejects: a broken DCE leaves a FAILED entry with its reason and lets the consumers carry on.
  * Whoever really needs it gets the reason from getDce(); the rest must not be held back by it.
  */
-export const loadDceFront = (backendUrl: string, id: string): Promise<void> => new Promise<void>(resolve => {
+export const loadDceFront = (backendUrl: string, id: string, version?: string): Promise<void> => new Promise<void>(resolve => {
     const existing = document.getElementById(`kwirth-dce-${id}`)
     if (existing) existing.remove()
     const script = document.createElement('script')
     script.id = `kwirth-dce-${id}`
-    script.src = `${backendUrl}/core/dces/${id}/front?t=${Date.now()}`
+    // by version: from the second login on it comes from the browser's cache (tools/frontScriptUrl)
+    script.src = frontScriptUrl(`${backendUrl}/core/dces/${id}/front`, version)
     script.onload = () => {
         const factory = window.__kwirth_dce_factories__?.[id]
         if (!factory || typeof factory.create !== 'function') {
@@ -75,7 +78,7 @@ export const ensureDcesLoaded = (backendUrl: string, accessString: string): Prom
         loading = fetch(`${backendUrl}/core/dces`, addGetAuthorization(accessString))
             .then(r => r.ok ? r.json() : [])
             .then((dces: IDceListEntry[]) =>
-                Promise.all(dces.filter(d => d.hasFront).map(d => loadDceFront(backendUrl, d.id))).then(() => {}))
+                Promise.all(dces.filter(d => d.hasFront).map(d => loadDceFront(backendUrl, d.id, d.version))).then(() => {}))
             // A listing that fails must not leave every consumer waiting for ever: they load, and whoever
             // asks for a DCE gets the error from getDce().
             .catch(err => { console.log(`[dce] failed to list installed DCEs: ${err}`) })

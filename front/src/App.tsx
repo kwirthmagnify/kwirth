@@ -65,6 +65,7 @@ import { makeAiToolsetDescriptor } from './components/extensions/AiToolsetDescri
 import { makeDceDescriptor } from './components/extensions/DceDescriptor'
 import { makeRouterDescriptor } from './components/extensions/RouterDescriptor'
 import { ensureDcesLoaded, resetDceCache } from './tools/DceLoader'
+import { frontScriptUrl } from './tools/frontScriptUrl'
 import { loginDescriptor } from './components/extensions/LoginDescriptor'
 import { makePackDescriptor } from './components/extensions/PackDescriptor'
 import { LoginExtensionPage } from './components/login/LoginExtensionPage'
@@ -476,7 +477,8 @@ const App: React.FC<IAppProps> = (props:IAppProps) => {
     // lives in tools/DceLoader, because the configuration dialog awaits the very same promise.
     const ensureDces = (): Promise<void> => ensureDcesLoaded(backendUrl, accessString)
 
-    const loadPluginFront = async (id: string): Promise<void> => {
+    // 'version' makes the URL cacheable (tools/frontScriptUrl); without it, a fresh download
+    const loadPluginFront = async (id: string, version?: string): Promise<void> => {
         // RF7: the DCEs first, always. A plugin may call getDce() while its script is being evaluated.
         await ensureDces()
         let done: () => void = () => {}
@@ -485,8 +487,7 @@ const App: React.FC<IAppProps> = (props:IAppProps) => {
         if (existing) existing.remove()
         const script = document.createElement('script')
         script.id = `kwirth-plugin-${id}`
-        //script.src = `${props.backendUrl}/core/plugins/${id}/front?t=${Date.now()}`
-        script.src = `${backendUrl}/core/plugins/${id}/front?t=${Date.now()}`
+        script.src = frontScriptUrl(`${backendUrl}/core/plugins/${id}/front`, version)
         script.onload = () => {
             const PluginChannel = window.__kwirth_plugins__?.[id]
             if (PluginChannel) {
@@ -536,14 +537,15 @@ const App: React.FC<IAppProps> = (props:IAppProps) => {
 
     // The DCEs first, as with the plugins (RF7). The signature stays synchronous: the callers only ask
     // for it to be loaded, and the 'onload' they pass is what tells them it is there.
-    const loadThemeFront = (id: string, onload?: () => void) => { void ensureDces().then(() => loadThemeFrontNow(id, onload)) }
+    // 'version' makes the URL cacheable (tools/frontScriptUrl); without it, a fresh download
+    const loadThemeFront = (id: string, onload?: () => void, version?: string) => { void ensureDces().then(() => loadThemeFrontNow(id, onload, version)) }
 
-    const loadThemeFrontNow = (id: string, onload?: () => void) => {
+    const loadThemeFrontNow = (id: string, onload?: () => void, version?: string) => {
         const existing = document.getElementById(`kwirth-theme-${id}`)
         if (existing) existing.remove()
         const script = document.createElement('script')
         script.id = `kwirth-theme-${id}`
-        script.src = `${backendUrl}/core/themes/${id}/front?t=${Date.now()}`
+        script.src = frontScriptUrl(`${backendUrl}/core/themes/${id}/front`, version)
         script.onload = () => {
             console.log(`[themes] loaded theme front: ${id}`)
             setThemeScriptsVersion(v => v + 1)
@@ -556,14 +558,14 @@ const App: React.FC<IAppProps> = (props:IAppProps) => {
         document.head.appendChild(script)
     }
 
-    const loadHomepageFront = (id: string, onload?: () => void) => { void ensureDces().then(() => loadHomepageFrontNow(id, onload)) }
+    const loadHomepageFront = (id: string, onload?: () => void, version?: string) => { void ensureDces().then(() => loadHomepageFrontNow(id, onload, version)) }
 
-    const loadHomepageFrontNow = (id: string, onload?: () => void) => {
+    const loadHomepageFrontNow = (id: string, onload?: () => void, version?: string) => {
         const existing = document.getElementById(`kwirth-homepage-${id}`)
         if (existing) existing.remove()
         const script = document.createElement('script')
         script.id = `kwirth-homepage-${id}`
-        script.src = `${backendUrl}/core/homepages/${id}/front?t=${Date.now()}`
+        script.src = frontScriptUrl(`${backendUrl}/core/homepages/${id}/front`, version)
         if (onload) script.onload = onload
         document.head.appendChild(script)
     }
@@ -725,11 +727,12 @@ const App: React.FC<IAppProps> = (props:IAppProps) => {
         */
         fetch(`${backendUrl}/core/plugins`, addGetAuthorization(accessString))
             .then(r => r.json())
-            .then(async (plugins: { id: string }[]) => {
+            .then(async (plugins: { id: string, version?: string }[]) => {
                 const arranque = plugins.find(p => p.id === user?.startChannel)
                 // With no startup channel there is nothing to prioritise: they all load at once, as always.
-                if (arranque) await loadPluginFront(arranque.id)
-                await Promise.all(plugins.filter(p => p.id !== arranque?.id).map(p => loadPluginFront(p.id)))
+                // By version: from the second login on they come from the browser's cache.
+                if (arranque) await loadPluginFront(arranque.id, arranque.version)
+                await Promise.all(plugins.filter(p => p.id !== arranque?.id).map(p => loadPluginFront(p.id, p.version)))
             })
             .catch(err => console.log(`[plugins] failed to load installed plugins: ${err}`))
             .finally(() => setPluginsLoaded(true))
@@ -737,14 +740,14 @@ const App: React.FC<IAppProps> = (props:IAppProps) => {
         // load front.js for already-installed themes
         fetch(`${backendUrl}/core/themes`, addGetAuthorization(accessString))
             .then(r => r.json())
-            .then((themes: { id: string, name: string, displayName?: string }[]) => {
+            .then((themes: { id: string, name: string, displayName?: string, version?: string }[]) => {
                 setInstalledThemes(themes)
                 const savedTheme = localStorage.getItem('kwirth.theme')
                 console.log(`[themes] installed themes: [${themes.map(t => t.id).join(', ')}], saved theme: ${savedTheme ?? 'none'}`)
                 const activeFound = savedTheme && themes.some(t => t.id === savedTheme)
                 themes.forEach(t => {
                     const isActive = t.id === savedTheme
-                    loadThemeFront(t.id, isActive ? () => { setActiveThemeName(t.id); setThemeReady(true) } : undefined)
+                    loadThemeFront(t.id, isActive ? () => { setActiveThemeName(t.id); setThemeReady(true) } : undefined, t.version)
                 })
                 if (!savedTheme || !activeFound) {
                     console.log(`[themes] no active theme to load — marking ready`)
@@ -761,13 +764,13 @@ const App: React.FC<IAppProps> = (props:IAppProps) => {
         // load front.js for already-installed homepages, restoring active homepage from localStorage
         fetch(`${backendUrl}/core/homepages`, addGetAuthorization(accessString))
             .then(r => r.json())
-            .then((homepages: { id: string, name: string, displayName?: string }[]) => {
+            .then((homepages: { id: string, name: string, displayName?: string, version?: string }[]) => {
                 setInstalledHomepages(homepages)
                 const savedHomepage = localStorage.getItem('kwirth.homepage')
                 if (savedHomepage && !homepages.some(h => h.id === savedHomepage)) localStorage.removeItem('kwirth.homepage')
                 homepages.forEach(h => {
                     const isActive = h.id === savedHomepage
-                    loadHomepageFront(h.id, isActive ? () => setActiveHomepageId(h.id) : undefined)
+                    loadHomepageFront(h.id, isActive ? () => setActiveHomepageId(h.id) : undefined, h.version)
                 })
             })
             .catch(err => console.log(`[homepages] failed to load installed homepages: ${err}`))

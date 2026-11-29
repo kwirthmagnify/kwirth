@@ -3,6 +3,7 @@ import { ThemeManager } from '../tools/ThemeManager'
 import { ELogComponent, logError, logInfo } from '../tools/Logging'
 import { ApiKeyApi } from './ApiKeyApi'
 import { AuthorizationManagement } from '../tools/AuthorizationManagement'
+import { frontCacheControl, isCacheableFrontRequest, sendFrontScript } from '../tools/FrontScript'
 
 export class ThemeApi {
     router: Router
@@ -87,14 +88,12 @@ export class ThemeApi {
                 if (this.themeManager.isDevTheme(req.params.id)) {
                     const code = this.themeManager.getDevFrontJs(req.params.id)
                     if (!code) return void res.status(404).json({ error: 'Dev theme front.js not found' })
-                    res.setHeader('Content-Type', 'application/javascript')
-                    res.setHeader('Cache-Control', 'no-store')
-                    return res.send(code)
+                    return sendFrontScript(req, res, code, frontCacheControl(true, false))
                 }
                 const code = await this.themeManager.getFrontJs(req.params.id)
                 if (!code) return void res.status(404).json({ error: 'Theme not found' })
-                res.setHeader('Content-Type', 'application/javascript')
-                res.send(code)
+                const installed = (await this.themeManager.listInstalled()).find(t => t.id === req.params.id)?.version
+                sendFrontScript(req, res, code, frontCacheControl(false, isCacheableFrontRequest(req, installed)))
             } catch (err) {
                 res.status(500).json({ error: String(err) })
             }
