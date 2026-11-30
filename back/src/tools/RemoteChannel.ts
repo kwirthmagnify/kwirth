@@ -26,6 +26,8 @@ const START_RETRY_MS = 3000
 /** Cap for the probe once we know the channel is UNINSTALLED over there: it may be hours, and asking every
  *  three seconds buys nothing but a log nobody can read (see `armStartWatchdog`). */
 const GONE_PROBE_MAX_MS = 60000
+/** An instance lost sooner than this after the remote assigned it was not really used: the remote ended it at once. */
+const LOST_QUICKLY_MS = 5000
 
 // Node WebSocket client (back-to-back federation). A mirror of the front end's openRemoteChannels (App.tsx)
 // but SINGULAR (one connection = one remote cluster): it opens a WS towards the remote core, starts it with a
@@ -113,6 +115,17 @@ export function openRemoteChannel(endpoint: IClusterEndpoint, config: IInstanceC
     */
     let channelGone = false
     let goneProbeMs = START_RETRY_MS   // backoff del sondeo mientras el canal no esté (ver `armStartWatchdog`)
+
+    /*
+        🔴 A remote channel that accepts the START and ends the instance AT ONCE — Agora refusing a key without
+        'agora$user' (2026-11-30): START → instance → the resent message is refused with "not been found" →
+        re-START → … several times a second, for ever, burying the log. Re-STARTing at once is right the FIRST
+        time (a reinstalled plugin rotates its instance, and the message in flight must not wait); when it keeps
+        happening, each new START waits longer, up to GONE_PROBE_MAX_MS. An instance that lived is the sign it
+        works again, and the count starts over.
+    */
+    let assignedAt = 0
+    let quickLosses = 0
 
     /*
         🔴 What has been sent with the CURRENT instance, kept so it can be sent again if that instance turns
@@ -302,6 +315,7 @@ export function openRemoteChannel(endpoint: IClusterEndpoint, config: IInstanceC
                         state) ran once per answer. */
                     const superseded = instanceId && instanceId !== msg.instance ? instanceId : ''
                     instanceId = msg.instance
+                    assignedAt = Date.now()
                     backoffMs = BACKOFF_INITIAL_MS   // the link works: the next drop starts retrying from 1 s again
                     clearStartAck()   // instance válido → deja de reintentar el START
                     channelGone = false   // vuelve a haber canal al otro lado
@@ -362,11 +376,19 @@ export function openRemoteChannel(endpoint: IClusterEndpoint, config: IInstanceC
                     el mensaje rechazado desaparecía — con el llamante ya informado de `delivered`, porque
                     `send()` vuelve en cuanto salen los bytes. Todos los de `sentWithInstance` fueron con la
                     MISMA instancia muerta, así que todos fueron rechazados igual: se reintentan todos. */
-                if (logInfo) logInfo(`[fedtrace] ⚠ remote lost our instance (${instanceId || '<empty>'}) at ${wsUrl} — re-STARTing the flow${sentWithInstance.length ? ` and resending ${sentWithInstance.length} message(s) it refused` : ''}`)
+                // lost again right after being assigned → the remote ends it at once: wait before the next START
+                quickLosses = Date.now() - assignedAt < LOST_QUICKLY_MS ? quickLosses + 1 : 0
+                const waitMs = quickLosses >= 2 ? Math.min(GONE_PROBE_MAX_MS, START_RETRY_MS * 2 ** (quickLosses - 2)) : 0
+                if (logInfo) logInfo(`[fedtrace] ⚠ remote lost our instance (${instanceId || '<empty>'}) at ${wsUrl} — re-STARTing the flow${waitMs ? ` in ${waitMs / 1000}s (it keeps ending the instance at once)` : ''}${sentWithInstance.length ? ` and resending ${sentWithInstance.length} message(s) it refused` : ''}`)
                 instanceId = ''
                 replayPending = sentWithInstance.length > 0
                 notifyState(ERemoteConnState.HANDSHAKING)   // socket vivo pero ya sin instance → naranja, no verde
-                sendStart()
+                if (waitMs) {
+                    clearStartAck()
+                    startAckTimer = setTimeout(() => { if (!instanceId) sendStart() }, waitMs)
+                    if (typeof (startAckTimer as unknown as { unref?: () => void }).unref === 'function') (startAckTimer as unknown as { unref: () => void }).unref()
+                }
+                else sendStart()
             }
             /*
                 The channel is no longer installed over there. Unlike the case above, re-STARTing gets us

@@ -452,6 +452,38 @@ test('a command refused for a dead instance is RESENT once the new one arrives',
 })
 
 /*
+    🔴 A remote channel that accepts every START and ends the instance AT ONCE (Agora refusing a key without
+    'agora$user', 2026-11-30): the message resent with each new instance is refused again, and re-STARTing at once
+    made a loop of several STARTs per second. The first loss still re-STARTs at once; when it keeps happening, the
+    next START waits.
+*/
+test('🔴 a remote that ends every new instance at once is NOT re-STARTed in a loop: it backs off', { timeout: 10000 }, async () => {
+    const { wss, url } = await makeServer()
+    let starts = 0
+    wss.on('connection', (sock) => {
+        sock.on('message', (data) => {
+            const m = JSON.parse(data.toString())
+            if (m.action === EInstanceMessageAction.START) {
+                starts++
+                sock.send(JSON.stringify({ action: EInstanceMessageAction.START, flow: EInstanceMessageFlow.RESPONSE, type: EInstanceMessageType.SIGNAL, channel: 'agora', instance: `INST-${starts}` }))
+                return
+            }
+            // every command, whatever its instance: that instance is already gone over there
+            sock.send(JSON.stringify({ flow: EInstanceMessageFlow.RESPONSE, type: EInstanceMessageType.SIGNAL, channel: 'agora', reason: ESignalMessageReason.INSTANCE_UNKNOWN, text: `Instance '${m.instance}' has not been found for command` }))
+        })
+    })
+    const handle = openRemoteChannel({ name: 'r', url, accessString: 'AK' }, baseConfig(), { onMessage: () => {}, onState: () => {} })
+    await delay(300)
+    handle.send({ msgtype: 'agorasubscribe', channel: 'agora' })
+    await delay(2000)
+    // the first START, the immediate re-START after the first loss, and then the wait (3 s): never dozens
+    assert.ok(starts <= 3, `STARTs in 2 s: ${starts} — it loops instead of backing off`)
+    assert.ok(starts >= 2, 'the first loss is still re-STARTed at once')
+    handle.close()
+    wss.close()
+})
+
+/*
     🔴 A message is a sign of life, as a pong is. Under load the remote's pong waits behind its data and misses the
     keepalive's next tick: a healthy link was terminated as dead (seen 2026-11-16, Magnify's first ~70 MB through an
     Ianus link, and every session on it went down). The remote here never answers a ping (autoPong off): only its
