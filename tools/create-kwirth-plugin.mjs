@@ -847,11 +847,12 @@ export const ${className}TabContent: React.FC<IContentProps> = (props: IContentP
     const data = props.channelObject?.data as I${className}Data
     const messages = data?.messages ?? []
 
-    // The tab fills the window from wherever it starts: its top is measured, not assumed.
+    // The tab fills the window from wherever it starts; the top is measured against the PAGE (+ scrollY), not the
+    // viewport: measured against the viewport, any scroll of the page makes the tab grow by that much, for ever.
     const containerRef = useRef<HTMLDivElement | null>(null)
     const [containerTop, setContainerTop] = useState(0)
     useEffect(() => {
-        const update = () => { if (containerRef.current) setContainerTop(containerRef.current.getBoundingClientRect().top) }
+        const update = () => { if (containerRef.current) setContainerTop(containerRef.current.getBoundingClientRect().top + window.scrollY) }
         update()
         const ro = new ResizeObserver(update)
         ro.observe(document.body)
