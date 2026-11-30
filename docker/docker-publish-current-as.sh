@@ -7,6 +7,16 @@ cd "$(dirname "$0")"
 [ $# -ge 1 ] || { echo "Usage: $0 <tag>"; exit 1; }
 TAG="$1"
 
+# Docker Hub keeps ONE session per registry, and the images go to the kwirthmagnify namespace: the push uses
+# a Docker configuration of its own, so that the default one (~/.docker) can stay logged in with another
+# Docker Hub account. Set DOCKER_CONFIG to use a different folder.
+export DOCKER_CONFIG="${DOCKER_CONFIG:-$HOME/.docker-kwirthmagnify}"
+if ! grep -q 'index.docker.io' "$DOCKER_CONFIG/config.json" 2>/dev/null; then
+    echo "No Docker Hub session in $DOCKER_CONFIG. Log in once, with a kwirthmagnify access token (Read & Write):"
+    echo "    DOCKER_CONFIG=$DOCKER_CONFIG docker login -u kwirthmagnify"
+    exit 1
+fi
+
 major=$(tr -d '[:space:]' < ../version/major)
 minor=$(tr -d '[:space:]' < ../version/minor)
 level=$(tr -d '[:space:]' < ../version/level)
