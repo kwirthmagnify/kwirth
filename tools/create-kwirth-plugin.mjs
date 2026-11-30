@@ -146,7 +146,7 @@ write('package.json', `{
     "dependencies": {
 ${dceDeps}        "@kwirthmagnify/kwirth-common": "^0.5.62",
         "@kwirthmagnify/kwirth-common-back": "^0.6.0",
-        "@kwirthmagnify/kwirth-common-front": "^0.5.52"
+        "@kwirthmagnify/kwirth-common-front": "^0.5.72"
     },
     "devDependencies": {
         "@mui/icons-material": "7.1.2",
@@ -750,11 +750,17 @@ export class ${className}Channel implements IChannel {
     }
 
     startChannel = (channelObject: IChannelObject): boolean => {
-        (channelObject.data as I${className}Data).messages = []
+        const data = channelObject.data as I${className}Data
+        data.messages = []
+        data.started = true
         return true
     }
 
-    stopChannel = (_channelObject: IChannelObject): boolean => true
+    // 'started' is what the tab reads to show the common not-started screen (ChannelNotStarted) again.
+    stopChannel = (channelObject: IChannelObject): boolean => {
+        (channelObject.data as I${className}Data).started = false
+        return true
+    }
     pauseChannel = (_channelObject: IChannelObject): boolean => true
     continueChannel = (_channelObject: IChannelObject): boolean => true
     socketDisconnected = (_channelObject: IChannelObject): boolean => false
@@ -831,32 +837,49 @@ export { ${className}Setup, ${className}Icon }
 
 // ─── src/front/<Name>TabContent.tsx ────────────────────────────────────────
 
-write(`src/front/${className}TabContent.tsx`, `import React from 'react'
-import { IContentProps } from '@kwirthmagnify/kwirth-common-front'
+write(`src/front/${className}TabContent.tsx`, `import React, { useEffect, useRef, useState } from 'react'
+import { IContentProps, ChannelNotStarted } from '@kwirthmagnify/kwirth-common-front'
 import { Box, List, ListItem, ListItemText, Typography } from '@mui/material'
 import { ${icon} } from '@mui/icons-material'
 import { I${className}Data } from './${className}Data'
 
-export const ${className}TabContent: React.FC<IContentProps> = ({ channelObject }) => {
-    const data = channelObject?.data as I${className}Data
+export const ${className}TabContent: React.FC<IContentProps> = (props: IContentProps) => {
+    const data = props.channelObject?.data as I${className}Data
     const messages = data?.messages ?? []
 
+    // The tab fills the window from wherever it starts: its top is measured, not assumed.
+    const containerRef = useRef<HTMLDivElement | null>(null)
+    const [containerTop, setContainerTop] = useState(0)
+    useEffect(() => {
+        const update = () => { if (containerRef.current) setContainerTop(containerRef.current.getBoundingClientRect().top) }
+        update()
+        const ro = new ResizeObserver(update)
+        ro.observe(document.body)
+        return () => ro.disconnect()
+    }, [])
+
+    // Not started: the common screen every extension shows (icon and name, what starting gives, a Start button).
+    if (!data?.started) {
+        return (
+            <Box ref={containerRef} sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', height: \`calc(100vh - \${containerTop}px - 8px)\`, px: 4 }}>
+                <ChannelNotStarted icon={<${icon} color='primary' />} name='${name}' hint='${name} not started. Start the channel to see its data.' channelObject={props.channelObject} />
+            </Box>
+        )
+    }
+
     return (
-        <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', p: 2, gap: 1 }}>
+        <Box ref={containerRef} sx={{ display: 'flex', flexDirection: 'column', height: \`calc(100vh - \${containerTop}px - 8px)\`, p: 2, gap: 1 }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                 <${icon} color='primary' />
                 <Typography variant='h6'>${name}</Typography>
             </Box>
-            {messages.length === 0
-                ? <Typography color='text.secondary' variant='body2'>No messages yet. Start the channel to receive data.</Typography>
-                : <List dense sx={{ overflow: 'auto', flex: 1 }}>
-                    {messages.map((msg, i) => (
-                        <ListItem key={i} disablePadding>
-                            <ListItemText primary={msg} primaryTypographyProps={{ variant: 'body2', fontFamily: 'monospace' }} />
-                        </ListItem>
-                    ))}
-                  </List>
-            }
+            <List dense sx={{ overflow: 'auto', flex: 1 }}>
+                {messages.map((msg, i) => (
+                    <ListItem key={i} disablePadding>
+                        <ListItemText primary={msg} slotProps={{ primary: { variant: 'body2', sx: { fontFamily: 'monospace' } } }} />
+                    </ListItem>
+                ))}
+            </List>
         </Box>
     )
 }
