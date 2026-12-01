@@ -48,6 +48,9 @@ export interface IRouterMeta {
     backStored?: boolean
     requiresRestart: boolean                // always false: routers come and go without a restart (PRD D6)
     requiresExtension?: IExtensionRequirement[]
+    /*  Absent = true. Off (2026-12-01): kept installed, with its config, but neither created nor started, out of
+        KwirthData.routers, and nothing is routed through it. To switch one off WITHOUT uninstalling it. */
+    enabled?: boolean
 }
 
 // A router as the core holds it right now
@@ -79,6 +82,10 @@ export class RouterManager {
         applyConfig or stopRouter on them, and their configuration and scopes are the plugin's own.
     */
     private pluters = new Map<string, IRouter>()
+    /*  The fields a SWITCHED-OFF router declares: it has no live instance to ask, and its dialog — where it is
+        switched on again — still shows its configuration. Taken from its instance as it is switched off, or, at
+        startup, from one created only to ask and stopped at once (never started). */
+    private offSchemas = new Map<string, IConfigFieldDef[]>()
     private changed: () => void = () => {}
 
     /*
@@ -185,8 +192,14 @@ export class RouterManager {
         return this.devRouters.has(id)
     }
 
+    // Switched off by the admin (IRouterMeta.enabled === false)
+    isDisabled(id: string): boolean {
+        return this.cachedIndex.some(m => m.id === id && m.enabled === false)
+    }
+
     // What the Routers manager shows of one router
     status(id: string): IRouterStatus {
+        if (this.isDisabled(id)) return { started: false, detail: 'switched off' }
         const live = this.live.get(id)
         if (!live) return { started: false, lastError: 'not loaded' }
         if (!live.instance) return { started: false, lastError: live.error }
@@ -198,8 +211,10 @@ export class RouterManager {
         }
     }
 
+    // The live router's fields; a switched-off one has no instance, so the ones it declared are kept (`offSchemas`)
     getSchema(id: string): IConfigFieldDef[] {
-        return this.schemaOf(id, this.live.get(id)?.instance)
+        const instance = this.live.get(id)?.instance
+        return instance ? this.schemaOf(id, instance) : (this.offSchemas.get(id) ?? [])
     }
 
     // The fields an instance declares; a router whose getConfigSchema throws declares none.
@@ -272,6 +287,27 @@ export class RouterManager {
         this.changed()
     }
 
+    /*
+        A switched-off router's fields, asked to an instance created ONLY for that: never started, and told to stop
+        straight away in case its constructor opened anything. What it cannot answer leaves no fields.
+    */
+    private async rememberOffSchema(id: string, load: () => unknown): Promise<void> {
+        let instance: IRouter | undefined
+        try {
+            const mod = load() as Record<string, unknown>
+            const ctor = (mod['default'] ?? Object.values(mod).find(v => typeof v === 'function')) as TRouterConstructor | undefined
+            if (typeof ctor !== 'function') throw new Error('back.js exports no router class')
+            instance = new ctor(this.contextFor(id))
+            this.offSchemas.set(id, this.schemaOf(id, instance))
+        }
+        catch (err) {
+            logError(ELogComponent.ROUTER, `Router '${id}' is switched off and its fields could not be read: ${err}`)
+        }
+        finally {
+            if (instance) await instance.stopRouter().catch(() => { /* never started: nothing to stop */ })
+        }
+    }
+
     // Takes it out of the table FIRST (no new traffic reaches it), then stops it
     private async deactivate(id: string): Promise<void> {
         const previous = this.live.get(id)?.instance
@@ -333,12 +369,53 @@ export class RouterManager {
                     logError(ELogComponent.ROUTER, `Router '${meta.id}' has no back.js to load — skipping`)
                     continue
                 }
+                if (meta.enabled === false) {
+                    await this.rememberOffSchema(meta.id, () => this.requireFromTmp(meta.id, backJs))
+                    logInfo(ELogComponent.ROUTER, `Router '${meta.id}' is switched off: not started`)
+                    continue
+                }
                 await this.activate(meta.id, () => this.requireFromTmp(meta.id, backJs))
             }
             catch (err) {
                 logError(ELogComponent.ROUTER, `Failed to load router '${meta.id}': ${err}`)
             }
         }
+    }
+
+    /*
+        Switches an installed router off (stopped, out of KwirthData.routers, nothing routed through it) or on
+        (started with its saved config), WITHOUT uninstalling it: its code and its config stay. Kept in its index
+        entry, so it holds across restarts. A dev router is the developer's: it is not switched from here.
+    */
+    async setEnabled(id: string, enabled: boolean): Promise<IRouterMeta> {
+        if (this.isDevRouter(id)) throw new Error(`Router '${id}' is a dev router: it is not switched on or off from here`)
+        const current = this.cachedIndex.find(m => m.id === id)
+        if (!current) throw new Error(`Router '${id}' is not installed`)
+        const meta: IRouterMeta = { ...current, enabled }
+        await this.configMaps.write(`kwirth-router-${id}-meta`, meta)
+        await updateIndex<IRouterMeta>(INDEX_KEY,
+            async () => (await this.configMaps.read(INDEX_KEY, []) as IRouterMeta[]) || [],
+            async (list) => { await this.configMaps.write(INDEX_KEY, list) },
+            (list) => list.map(m => m.id === id ? { ...m, enabled } : m))
+        this.cachedIndex = (await this.configMaps.read(INDEX_KEY, []) as IRouterMeta[]) || []
+        if (!enabled) {
+            // its fields are taken from it BEFORE it goes: its dialog still shows them while it is off
+            const instance = this.live.get(id)?.instance
+            if (instance) this.offSchemas.set(id, this.schemaOf(id, instance))
+            await this.deactivate(id)
+            logInfo(ELogComponent.ROUTER, `Router '${id}' switched off`)
+            return meta
+        }
+        this.offSchemas.delete(id)
+        const backJs = await this.readStoredBack(meta)
+        if (!backJs) {
+            this.live.set(id, { error: 'its code could not be read' })
+            this.changed()
+            throw new Error(`Router '${id}' was switched on, but its code could not be read`)
+        }
+        await this.activate(id, () => this.requireFromTmp(id, backJs))
+        logInfo(ELogComponent.ROUTER, `Router '${id}' switched on`)
+        return meta
     }
 
     // The core is stopping: every router closes what it opened
@@ -393,6 +470,8 @@ export class RouterManager {
 
             const index = (await this.configMaps.read(INDEX_KEY, []) as IRouterMeta[]) || []
             const existing = index.find(m => m.id === meta.id)
+            // An update keeps it switched off: updating is not switching on
+            if (existing?.enabled === false) meta.enabled = false
             if (installedFrom !== 'bundled') {
                 const installed = existing ?? (this.live.has(meta.id) || this.devRouters.has(meta.id) ? {} : undefined)
                 assertInstallable('Router', meta.id, installed, meta.version, upgrade)
@@ -416,9 +495,13 @@ export class RouterManager {
                 })
             this.cachedIndex = (await this.configMaps.read(INDEX_KEY, []) as IRouterMeta[]) || []
 
-            // hot: the previous version is stopped and this one started, now
-            await this.activate(meta.id, () => this.requireFromTmp(meta.id, backJs))
-            logInfo(ELogComponent.ROUTER, `Router '${meta.id}' v${meta.version} ${existing ? 'updated' : 'installed'}`)
+            // hot: the previous version is stopped and this one started, now (unless it is switched off)
+            if (meta.enabled === false) {
+                await this.deactivate(meta.id)
+                await this.rememberOffSchema(meta.id, () => this.requireFromTmp(meta.id, backJs))   // the NEW version's fields
+            }
+            else await this.activate(meta.id, () => this.requireFromTmp(meta.id, backJs))
+            logInfo(ELogComponent.ROUTER, `Router '${meta.id}' v${meta.version} ${existing ? 'updated' : 'installed'}${meta.enabled === false ? ' (switched off: not started)' : ''}`)
             return meta
         }
         finally {
@@ -453,6 +536,7 @@ export class RouterManager {
 
     private async doUninstall(id: string, deleteConfig: boolean): Promise<void> {
         await this.deactivate(id)
+        this.offSchemas.delete(id)
         await this.configMaps.write(`kwirth-router-${id}-meta`, null)
         await this.configMaps.write(`kwirth-router-${id}-back`, null)
         if (deleteConfig) await this.configStore.delete(EExtensionType.ROUTER, id)

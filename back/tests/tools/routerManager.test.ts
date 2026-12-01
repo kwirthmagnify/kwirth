@@ -259,3 +259,65 @@ test('a router with no live instance has no schema: its config is saved as it co
     assert.deepEqual(await manager.saveConfig('broken', { anything: 1 }), [])
     assert.deepEqual(await manager.getConfig('broken'), { anything: 1 })
 })
+
+// 2026-12-01 · switched off WITHOUT uninstalling: two Kwirths on one store each dialled the bridge's sibling (4409)
+test('🔴 switched off: stopped, not announced, no route, status says so; its code and config stay', async () => {
+    routerLog().length = 0
+    const { configMaps, secrets } = fakeStore()
+    const manager = new RouterManager(configMaps, new ExtensionConfigStore(secrets), context)
+    await manager.init()
+    await manager.install(await makeRouterTgz('bridge', routerJs('bridge')))
+    await manager.saveConfig('bridge', { peerUrl: 'x' })
+    const meta = await manager.setEnabled('bridge', false)
+    assert.equal(meta.enabled, false)
+    assert.equal(manager.router('bridge'), undefined, 'nothing is routed through it')
+    assert.deepEqual(manager.routerData(), [], 'out of KwirthData.routers')
+    assert.deepEqual(manager.status('bridge'), { started: false, detail: 'switched off' })
+    assert.equal(routerLog().at(-1), 'stop:bridge')
+    assert.deepEqual((await manager.listInstalled()).map(m => [m.id, m.enabled]), [['bridge', false]], 'still installed')
+    assert.deepEqual(await manager.getConfig('bridge'), { peerUrl: 'x' }, 'its config is kept')
+    assert.deepEqual(manager.getSchema('bridge').map(f => f.name), ['peerUrl', 'peerAccessKey'], 'its dialog still has its fields')
+    assert.deepEqual(await manager.saveConfig('bridge', { peerUrl: 'y' }), [], 'configured while off')
+    assert.deepEqual(await manager.getConfig('bridge'), { peerUrl: 'y' })
+    assert.equal(manager.router('bridge'), undefined, 'saving does not switch it on')
+})
+
+test('🔴 switched on again: started with its saved config, announced', async () => {
+    routerLog().length = 0
+    const { configMaps, secrets } = fakeStore()
+    const manager = new RouterManager(configMaps, new ExtensionConfigStore(secrets), context)
+    await manager.init()
+    await manager.install(await makeRouterTgz('bridge', routerJs('bridge')))
+    await manager.saveConfig('bridge', { peerUrl: 'x' })
+    await manager.setEnabled('bridge', false)
+    await manager.setEnabled('bridge', true)
+    assert.ok(manager.router('bridge'))
+    assert.equal(routerLog().at(-1), 'start:bridge:{"peerUrl":"x"}')
+    assert.deepEqual(manager.status('bridge'), { started: true, detail: 'peer x' })
+})
+
+test('🔴 switched off holds across a restart, and across an update', async () => {
+    routerLog().length = 0
+    const store = fakeStore()
+    const first = new RouterManager(store.configMaps, new ExtensionConfigStore(store.secrets), context)
+    await first.init()
+    await first.install(await makeRouterTgz('bridge', routerJs('bridge')))
+    await first.setEnabled('bridge', false)
+    const restarted = new RouterManager(store.configMaps, new ExtensionConfigStore(store.secrets), context)
+    await restarted.init()
+    routerLog().length = 0
+    await restarted.loadAll()
+    assert.equal(restarted.router('bridge'), undefined)
+    assert.deepEqual(routerLog(), ['new:bridge:k3d', 'stop:bridge'], 'created only to read its fields, never started')
+    assert.deepEqual(restarted.getSchema('bridge').map(f => f.name), ['peerUrl', 'peerAccessKey'])
+    const updated = await restarted.install(await makeRouterTgz('bridge', routerJs('bridge'), '1.1.0'), undefined, undefined, undefined, true)
+    assert.equal(updated.enabled, false, 'updating is not switching on')
+    assert.equal(restarted.router('bridge'), undefined)
+})
+
+test('switching: a router that is not installed, or a dev router, is refused', async () => {
+    const { configMaps, secrets } = fakeStore()
+    const manager = new RouterManager(configMaps, new ExtensionConfigStore(secrets), context)
+    await manager.init()
+    await assert.rejects(manager.setEnabled('nope', false), /not installed/)
+})

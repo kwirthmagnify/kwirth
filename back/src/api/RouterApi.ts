@@ -77,6 +77,22 @@ export class RouterApi {
             }
         })
 
+        // Switched on or off without uninstalling it (IRouterMeta.enabled)
+        this.router.put('/:id/enabled', async (req: Request, res: Response) => {
+            if (!(await AuthorizationManagement.validKey(req, res, this.apiKeyApi))) return
+            const enabled = req.body?.enabled
+            if (typeof enabled !== 'boolean') return void res.status(400).json({ error: "Expected { enabled: boolean }" })
+            try {
+                const meta = await this.manager.setEnabled(req.params.id, enabled)
+                this.onChanged()
+                res.json(meta)
+            }
+            catch (err) {
+                logError(ELogComponent.ROUTER, `Router '${req.params.id}' switch error: ${err}`)
+                res.status(500).json({ error: String(err) })
+            }
+        })
+
         // The fields of its dialog, as the live router declares them (empty when it is not up)
         this.router.get('/:id/schema', (req: Request, res: Response) => {
             res.json(this.manager.getSchema(req.params.id))

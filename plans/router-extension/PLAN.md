@@ -13,6 +13,25 @@ refresca, directo / ruteado), el e2e del switch *Enabled* y el unitario intermit
 
 ## Backlog
 
+- ✅ **Hecho 2026‑12‑01, QA validada — Switch *Enabled* por router.** `IRouterMeta.enabled?` (ausente = true),
+  `RouterManager.setEnabled`, `PUT /core/routers/:id/enabled`; apagado: parado, fuera de `KwirthData.routers`,
+  estado `switched off`, se mantiene en reinicios y actualizaciones; un router dev no se conmuta; un router apagado
+  sigue declarando sus campos (`offSchemas`: se toman de su instancia al apagarlo, o al arrancar de una creada solo
+  para preguntar y parada sin arrancar) y se puede configurar. Front: el switch **en su diálogo de configuración**
+  (`ConfigFormDialog` · `enabledEndpoint`/`enabled`, se guarda con SAVE, como el de los IdP; el usuario rechazó un
+  switch suelto en la tarjeta), chip *Disabled* en la tarjeta. 4 unitarios en `routerManager`. Guía `extensions/routers`. Junto a él, **`KWIRTH_INSTALLATION_ID`** (core, `index.ts`): el back
+  de dev se presenta con otro uid (`11111111-…` en los scripts `start`, `start:kubernetes`, `run:kubernetes`), así
+  que deja de ser el mismo Kwirth que el pod `kwirth` de k3d para los hubs (bridge, Ianus) y los plugins.
+  ⚠️ El `enabled` vive en el store compartido: el pod lo lee al arrancar. Pedido original
+  (pedido 2026‑12‑01, QA de Excubitor). Dos Kwirth que leen el mismo store (el
+  back de dev y el pod `kwirth` de k3d, namespace `kwirth`) arrancan los dos el `bridge` con la misma identidad: el
+  hermano (AKS) se queda con uno — el arreglo del 2026‑11‑16 — y el otro reintenta cada 10 s para siempre con
+  `4409 another instance of the same Kwirth already holds the link`. Lo que lo enruta por ese router (una fila de
+  Federation de Excubitor a `/router/bridge/loopback/<uid>`) se queda en *reconnecting*. Quitar el cluster de la
+  *cluster list* no lo para: es la vista del usuario, no el router. Hace falta un **Enabled** en la configuración de
+  cada router (como el de *Manage cluster list*): apagado no arranca, no reintenta, y sus destinos no se ofrecen
+  como camino.
+
 - ⬜ **Pendiente (no crítico, caso frontera) — la renovación del ticket de ruta depende del reloj del navegador**
   (anotado 2026‑11‑26). El front decide cuándo pedir otro con `expiresAt` (reloj del servidor) menos su propio
   `Date.now()`. Con el navegador **más de un minuto por detrás** del servidor, el core da por caducado un ticket que

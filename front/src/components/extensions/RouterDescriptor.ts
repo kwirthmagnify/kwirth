@@ -35,9 +35,13 @@ interface IRouterEntry {
     marketplaceLabel?: string
     installedFrom?: string
     requiresRestart?: boolean
+    /** Installed only: absent = true. Off: kept installed, with its config, but not started (2026-12-01) */
+    enabled?: boolean
     /** Installed only: how it is RIGHT NOW (the live table, not the index) */
     status?: IRouterStatus
 }
+
+const isOff = (e: IRouterEntry): boolean => e.enabled === false
 
 const toModel = (e: IRouterEntry): IExtensionCardModel => ({
     name: e.displayName || e.name || e.id,
@@ -58,6 +62,8 @@ const canUninstall = (e: IRouterEntry): IExtensionVerdict => {
 // Started (with what it is doing, in the tooltip) or failed (with why)
 const extraChips = (e: IRouterEntry, section: EManagerSection): IExtensionChip[] => {
     if (section !== EManagerSection.INSTALLED || !e.status) return []
+    // Switched off is not failed: it was asked
+    if (isOff(e)) return [{ label: 'Disabled', variant: 'outlined', tooltip: 'Switched off: not started, and nothing is routed through it. Its configuration is kept.' }]
     if (!e.status.started) return [{ label: 'Failed', color: 'error', tooltip: e.status.lastError ?? 'it is not started' }]
     if (e.status.lastError) return [{ label: 'Error', color: 'warning', tooltip: e.status.lastError }]
     return [{ label: 'Started', color: 'success', variant: 'outlined', ...(e.status.detail ? { tooltip: e.status.detail } : {}) }]
@@ -82,14 +88,17 @@ const makeRouterDescriptor = (): IExtensionManagerDescriptor<IRouterEntry, IRout
     toModel,
     canUninstall,
     extraChips,
-    // A router that is not started cannot say which fields it has
-    canConfigure: e => e.status?.started === false ? { allowed: false, reason: `Not started: ${e.status.lastError ?? 'see the core log'}` } : { allowed: true },
+    /*  A router that FAILED to start cannot say which fields it has. A switched-off one can (the core keeps them),
+        and its dialog is where it is switched on again: it is always configurable. */
+    canConfigure: e => !isOff(e) && e.status?.started === false ? { allowed: false, reason: `Not started: ${e.status.lastError ?? 'see the core log'}` } : { allowed: true },
     renderConfigDialog: (e, onClose) => React.createElement(ConfigFormDialog, {
         title: `Configure: ${e.displayName ?? e.id}`,
         helpSection: HELP,
         schemaEndpoint: `/core/routers/${e.id}/schema`,
         endpoint: `/core/routers/${e.id}/config`,
         emptyText: 'This router has no configurable options.',
+        // A dev router is the developer's (kwirth-dev.json): it is not switched from here
+        ...(e.installedFrom === 'dev' ? {} : { enabledEndpoint: `/core/routers/${e.id}/enabled`, enabled: !isOff(e) }),
         onClose
     })
 })

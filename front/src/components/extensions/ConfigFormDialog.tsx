@@ -1,5 +1,5 @@
 import React, { useContext, useEffect, useState } from 'react'
-import { Button, CircularProgress, Dialog, DialogActions, DialogContent, Stack, Tooltip, Typography } from '@mui/material'
+import { Button, CircularProgress, Dialog, DialogActions, DialogContent, FormControlLabel, Stack, Switch, Tooltip, Typography } from '@mui/material'
 import { DialogTitleHelp, docsUrl } from '@kwirthmagnify/kwirth-common-front'
 import { IConfigFieldDef, IConfigValidationError, isConfigFieldEnabled } from '@kwirthmagnify/kwirth-common'
 import { SessionContext, SessionContextType } from '../../model/SessionContext'
@@ -54,6 +54,12 @@ interface IConfigFormDialogProps {
     testEndpoint?: string
     /** What to say when the extension has nothing configurable. */
     emptyText?: string
+    /*
+        An ENABLED switch at the top, saved with SAVE (PUT { enabled } here): a router is switched off without
+        being uninstalled, like an IdP (2026-12-01). Present = the switch is drawn; `enabled` is how it is now.
+    */
+    enabledEndpoint?: string
+    enabled?: boolean
     onClose: () => void
 }
 
@@ -80,6 +86,8 @@ const ConfigFormDialog: React.FC<IConfigFormDialogProps> = (props: IConfigFormDi
     const [fieldErrors, setFieldErrors] = useState<IConfigValidationError[]>([])
     const [testing, setTesting] = useState(false)
     const [testOutcome, setTestOutcome] = useState<ITestOutcome | undefined>()
+    const [enabled, setEnabled] = useState<boolean>(props.enabled !== false)
+    const enabledChanged = props.enabledEndpoint !== undefined && enabled !== (props.enabled !== false)
 
     useEffect(() => {
         const cargar = async () => {
@@ -125,14 +133,23 @@ const ConfigFormDialog: React.FC<IConfigFormDialogProps> = (props: IConfigFormDi
         Returns whether it was saved.
     */
     const persist = async (): Promise<boolean> => {
-        const res = await fetch(`${backendUrl}${props.endpoint}`, addPutAuthorization(accessString, JSON.stringify(buildBody())))
-        if (res.ok) return true
-        const refusal = await res.json().catch(() => undefined) as ISaveRefusal | undefined
-        if (res.status === 400 && refusal?.fields && refusal.fields.length > 0) {
-            setFieldErrors(refusal.fields)
-            return false
+        // The configuration FIRST: switched on, it starts with what is on screen
+        if (schema.length > 0) {
+            const res = await fetch(`${backendUrl}${props.endpoint}`, addPutAuthorization(accessString, JSON.stringify(buildBody())))
+            if (!res.ok) {
+                const refusal = await res.json().catch(() => undefined) as ISaveRefusal | undefined
+                if (res.status === 400 && refusal?.fields && refusal.fields.length > 0) {
+                    setFieldErrors(refusal.fields)
+                    return false
+                }
+                throw new Error(refusal?.error ?? `HTTP ${res.status}`)
+            }
         }
-        throw new Error(refusal?.error ?? `HTTP ${res.status}`)
+        if (enabledChanged) {
+            const res = await fetch(`${backendUrl}${props.enabledEndpoint}`, addPutAuthorization(accessString, JSON.stringify({ enabled })))
+            if (!res.ok) throw new Error((await res.json().catch(() => undefined) as ISaveRefusal | undefined)?.error ?? `HTTP ${res.status}`)
+        }
+        return true
     }
 
     const save = async () => {
@@ -214,6 +231,11 @@ const ConfigFormDialog: React.FC<IConfigFormDialogProps> = (props: IConfigFormDi
             }
             <DialogContent>
                 <Stack spacing={2} sx={{ mt: 1 }}>
+                    {/* Switched off without uninstalling: its configuration stays, and switched on it starts with it */}
+                    {props.enabledEndpoint !== undefined && (
+                        <FormControlLabel label='Enabled' sx={{ ml: 0 }} data-testid='config-enabled'
+                            control={<Switch checked={enabled} onChange={e => setEnabled(e.target.checked)} />} />
+                    )}
                     {schema.length === 0
                         ? <Typography variant='body2' sx={{
                         color: 'text.secondary'
@@ -239,7 +261,7 @@ const ConfigFormDialog: React.FC<IConfigFormDialogProps> = (props: IConfigFormDi
                 <Typography sx={{ flexGrow: 1 }} />
                 {/* describeChild: the reason DESCRIBES the button, its name stays 'SAVE' */}
                 <Tooltip describeChild title={missing.length > 0 ? `Required fields missing: ${missing.map(f => f.label).join(', ')}` : ''}>
-                    <span><Button onClick={save} disabled={saving || testing || schema.length === 0 || missing.length > 0}>{saving ? <CircularProgress size={16} /> : 'SAVE'}</Button></span>
+                    <span><Button onClick={save} disabled={saving || testing || (schema.length === 0 && !enabledChanged) || missing.length > 0}>{saving ? <CircularProgress size={16} /> : 'SAVE'}</Button></span>
                 </Tooltip>
                 <Button onClick={props.onClose}>CANCEL</Button>
             </DialogActions>

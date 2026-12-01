@@ -44,8 +44,15 @@ type, with *Installed routers* and *Available routers* (from your marketplaces),
 - **Installing, updating and uninstalling a router needs no restart.** It is up the moment it is installed.
 - Each card says how the router is **right now**: **Started** (hover it to see what it is doing, e.g. who it is
   linked to), **Error** (it runs, but its last attempt failed — the tooltip says why) or **Failed** (it could not
-  start; the tooltip says why).
+  start; the tooltip says why), or **Disabled** (switched off, below).
 - The **gear** opens its configuration.
+- The **Enabled** switch, at the top of the router's configuration (the gear), turns it off **without uninstalling
+  it** when you press *Save*: it stops, it leaves the routers this Kwirth announces, and nothing is routed through it —
+  a cluster reached only through it is unreachable until you switch it on again. Its card says **Disabled**. Its code
+  and its configuration stay (you can still edit it while it is off), and it stays off across restarts and updates.
+  Switched on, it starts again with the configuration on screen. Use it when a router has to be quiet for a while —
+  for example, while a second Kwirth of the same installation holds its link (the sibling keeps one and refuses the
+  other with `4409`). A *dev* router has no switch: it is the developer's, in `kwirth-dev.json`.
 
 ### Configuring a router
 
