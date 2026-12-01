@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { getDb, ensureSchemaOnce, physicalDbName, describeError } from '../../src/back'
+import { getDb, ensureSchemaOnce, physicalDbName, describeError, configure } from '../../src/back'
+import { ISqlServer } from '../../src/index'
 
 // Pure-logic unit tests (no DB driver). Behaviour against a real DB (pg) lives in pg.integration.test.ts.
 
@@ -27,6 +28,20 @@ test('ensureSchemaOnce does NOT cache a rejected promise (retries)', async () =>
 test('physicalDbName sanitizes and prefixes', () => {
     assert.equal(physicalDbName('Agora'), 'kwirth_agora')
     assert.equal(physicalDbName('my-plugin.x'), 'kwirth_my_plugin_x')
+})
+
+// 2026-12-01 · a DEV next to its PRE on ONE server: each installation its own databases
+test('physicalDbName takes the server\'s databasePrefix; without one, kwirth_', () => {
+    const server: ISqlServer = { id: 's', name: 's', client: 'pg', host: 'h', port: 5432, user: 'u', password: 'p', ssl: false }
+    try {
+        configure({ ...server, databasePrefix: 'kwirthdev_' })
+        assert.equal(physicalDbName('Excubitor'), 'kwirthdev_excubitor')
+        configure({ ...server, databasePrefix: '' })
+        assert.equal(physicalDbName('excubitor'), 'kwirth_excubitor', 'empty is the default, never a bare name')
+        configure(server)
+        assert.equal(physicalDbName('excubitor'), 'kwirth_excubitor')
+    }
+    finally { configure(server) }
 })
 
 /*

@@ -4,7 +4,7 @@
 // - Each extension asks for its store: ensureDb(consumerId) (async, provisioning, once) and
 //   then getDb(consumerId) (SYNCHRONOUS, returns the ready Knex — compatible with Defender's
 //   inline use: getDb('x')(TABLE).insert(...), transactions, generics).
-// - Isolation: one DB per consumer -> the physical DB 'kwirth_<consumerId>'.
+// - Isolation: one DB per consumer -> the physical DB '<databasePrefix><consumerId>' ('kwirth_<consumerId>' by default).
 // - Engine: pg (through knex). The ISqlServer.client type leaves the hook for other engines later.
 
 import knexFactory from 'knex'
@@ -175,9 +175,15 @@ const requireServer = (): ISqlServer => {
     return server
 }
 
+export const DEFAULT_DATABASE_PREFIX = 'kwirth_'
+
+/*  The prefix of THIS installation's databases (ISqlServer.databasePrefix). Two Kwirths sharing a server — a DEV next
+    to its PRE — each keep their own: with one name for both they read and wrote the same tables (2026-12-01). */
+const databasePrefix = (): string => server?.databasePrefix || DEFAULT_DATABASE_PREFIX
+
 /** Physical name of a consumer's DB. */
 export const physicalDbName = (consumerId: string): string =>
-    'kwirth_' + consumerId.replace(/[^a-zA-Z0-9_]/g, '_').toLowerCase()
+    databasePrefix() + consumerId.replace(/[^a-zA-Z0-9_]/g, '_').toLowerCase()
 
 /*
     `owner` is who the pool belongs to, and it is on every line this pool writes.
@@ -442,11 +448,13 @@ const STALE_TX_MINUTES = 5
 
 export const reapStaleSessions = async (log?: (msg: string) => void): Promise<number> => {
     try {
+        // Only THIS installation's databases: another Kwirth on the same server reaps its own
+        const ownDatabases = databasePrefix().replace(/[\\%_]/g, c => `\\${c}`) + '%'
         const r = await withAdmin('reapStaleSessions', k => k.raw(
             `select pg_terminate_backend(pid) from pg_stat_activity
-             where datname like 'kwirth\\_%' and state = 'idle in transaction'
+             where datname like ? and state = 'idle in transaction'
                and state_change < now() - (? || ' minutes')::interval and pid <> pg_backend_pid()`,
-            [STALE_TX_MINUTES]
+            [ownDatabases, STALE_TX_MINUTES]
         ))
         const n = (r.rows as unknown[]).length
         if (n > 0) log?.(`[common-sql] reaped ${n} stale session(s) left 'idle in transaction' by a previous run`)

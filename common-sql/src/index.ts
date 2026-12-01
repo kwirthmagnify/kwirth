@@ -15,6 +15,7 @@ export interface ISqlServer {
     password: string
     ssl: boolean
     maintenanceDb?: string   // BD de mantenimiento para CREATE/DROP/list DATABASE (default 'postgres')
+    databasePrefix?: string  // the prefix of every consumer's database; absent = 'kwirth_'. Two Kwirths on ONE server, each with its own databases (DEV 'kwirthdev_')
 }
 
 /** Runtime stats of one consumer's connection pool, for observability (Status plugin). */
