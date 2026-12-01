@@ -215,10 +215,13 @@ if (process.env.KWIRTH_SQL_HOST) {
         user: process.env.KWIRTH_SQL_USER || 'postgres',
         password: process.env.KWIRTH_SQL_PASSWORD || '',
         ssl: process.env.KWIRTH_SQL_SSL === 'true',
-        maintenanceDb: process.env.KWIRTH_SQL_MAINTDB || 'postgres'
+        maintenanceDb: process.env.KWIRTH_SQL_MAINTDB || 'postgres',
+        /*  KWIRTH_SQL_DATABASE_PREFIX: this installation's databases on a server another Kwirth shares — the DEV
+            back next to its PRE ('kwirthdev_'). Absent, 'kwirth_' (common-sql's default). */
+        ...(process.env.KWIRTH_SQL_DATABASE_PREFIX?.trim() ? { databasePrefix: process.env.KWIRTH_SQL_DATABASE_PREFIX.trim() } : {})
     }
     _kwirthCommonSql.configure(_sqlServer)
-    logInfo(ELogComponent.STORAGE, `SQL server ${_sqlServer.user}@${_sqlServer.host}:${_sqlServer.port} (${_sqlServer.client})`)
+    logInfo(ELogComponent.STORAGE, `SQL server ${_sqlServer.user}@${_sqlServer.host}:${_sqlServer.port} (${_sqlServer.client})${_sqlServer.databasePrefix ? `, databases '${_sqlServer.databasePrefix}*'` : ''}`)
     /*  Recoge lo que un arranque anterior dejó colgado: transacciones abiertas que nadie cerró en bases
         `kwirth_*`. Tras un reinicio sucio el servidor no sabe que el proceso que las abrió ya no está, así
         que siguen reteniendo su conexión y sus bloqueos. Solo toca las que llevan minutos `idle in
@@ -673,6 +676,20 @@ const createRunningInstance = async (context:string|undefined, kwirthData:Kwirth
             clusterInfo.id = identity.id
             clusterInfo.name = identity.name
             logInfo(ELogComponent.CORE, `Installation identity: '${identity.id}' (name '${identity.name}', from ${identity.source})`)
+        }
+
+        /*
+            KWIRTH_INSTALLATION_ID: WHO this Kwirth says it is, over the kube-system uid or the platform's identity.
+            For a second Kwirth on the same cluster — the dev back, run outside k3d, next to the `kwirth` pod
+            inside it. With the same uid they were ONE Kwirth twice: the bridge's sibling and the Ianus hub
+            kept one and threw the other out every 30 s (taking every routed session with it), and the plugins
+            wrote their per-cluster rows over each other's (QA 2026-12-01). Not for production: an
+            installation's identity is what its data and its federation hang on — changing it orphans them.
+        */
+        const installationIdOverride = (process.env.KWIRTH_INSTALLATION_ID ?? '').trim()
+        if (installationIdOverride !== '') {
+            logWarning(ELogComponent.CORE, `Installation identity '${installationIdOverride}' from KWIRTH_INSTALLATION_ID (instead of '${clusterInfo.id}'): this Kwirth is ANOTHER installation for the routers, the federation and the data of its plugins`)
+            clusterInfo.id = installationIdOverride
         }
 
         // The download credentials are registered HERE, as soon as there is storage, and not when the
