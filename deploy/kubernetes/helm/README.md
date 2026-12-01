@@ -122,6 +122,7 @@ value that decides several others. See [Two modes](#two-modes).
 | `ansiLog` | `ANSILOG` | `true` | Colour in the log. |
 | `exitLog` | `EXITLOG` | unset | Log the reason on exit. It also writes the post-mortem to a `kwirth-secure-log` ConfigMap, which mode `readonly` cannot. Unset means `true` in `normal` and `false` in `readonly`. |
 | `clusterName` | `KWIRTH_CLUSTER_NAME` | unset | The name Kwirth gives its cluster. |
+| `installationId` | `KWIRTH_INSTALLATION_ID` | unset | Who this Kwirth is, instead of the uid of the cluster's `kube-system` namespace. Only for a **second** Kwirth on the same cluster (a test installation next to the main one): with the same uid, the routers' hubs, federation and the extensions' per-cluster data take them for one Kwirth. ⚠️ Never change it on an installation in use: its data and its federation hang on it. |
 | `store` | `KWIRTH_STORE` | unset | Empty/`etcd` = Secrets and ConfigMaps in the namespace. A path = encrypted files there (see persistence). |
 | `license` | `KWIRTH_LICENSE` | unset | The license blob for paid extensions. Delivered through a Secret. |
 
@@ -154,6 +155,12 @@ chart does **not** deploy. The core connects lazily, only when an extension asks
 | `sql.user`, `sql.password` | `KWIRTH_SQL_USER`, `KWIRTH_SQL_PASSWORD` (Secret) | `postgres`, `""` |
 | `sql.ssl` | `KWIRTH_SQL_SSL` | `false` |
 | `sql.maintenanceDb` | `KWIRTH_SQL_MAINTDB` | `postgres` |
+| `sql.databasePrefix` | `KWIRTH_SQL_DATABASE_PREFIX` | unset (`kwirth_`) |
+
+Each extension gets a database of its own, named `<prefix><extension>`: `kwirth_excubitor`, `kwirth_agora`…
+Set **`sql.databasePrefix`** only when two Kwirths share ONE Postgres server (e.g. `kwirthtest_` for a test
+installation), so each keeps its own databases. ⚠️ Changing it on an installation in use points it at new, empty
+databases — its data stays under the old names.
 
 The user in `sql.user` needs **`CREATE` on the maintenance database**: each extension creates its own
 schema and tables the first time it stores something. A read-only role will connect and then fail at the

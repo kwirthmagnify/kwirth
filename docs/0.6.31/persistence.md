@@ -208,6 +208,15 @@ The core reads the SQL server from environment variables at startup:
 | `KWIRTH_SQL_SSL` | Only if the server requires TLS | `false` | `true` to connect over TLS. |
 | `KWIRTH_SQL_MAINTDB` | Rarely | `postgres` | Maintenance database, used only to create, drop and list databases. |
 | `KWIRTH_SQL_CLIENT` | No | `pg` | Engine. Today only `pg`; the setting is there for future engines. |
+| `KWIRTH_SQL_DATABASE_PREFIX` | Only if two Kwirths share the server | `kwirth_` | Prefix of each extension's database: `<prefix><extension>` (`kwirth_excubitor`, `kwirth_agora`…). Give a second installation on the same server its own (e.g. `kwirthtest_`) so each keeps its own databases. ⚠️ Changing it on an installation in use points it at new, empty databases: its data stays under the old names. |
+
+> **Two Kwirths on the same cluster.** A second installation next to the main one — a test environment, say —
+> shares the cluster's identity (the uid of `kube-system`) unless you give it another with
+> **`KWIRTH_INSTALLATION_ID`**. With the same identity, the routers' hubs (bridge, Ianus) keep one and throw the
+> other out, federation takes them for one Kwirth, and the extensions mix their per-cluster data. Give the second
+> one its own `KWIRTH_INSTALLATION_ID`, its own namespace (its own store) and, on a shared Postgres, its own
+> `KWIRTH_SQL_DATABASE_PREFIX`. Never change the identity of an installation already in use: its data and its
+> federation hang on it.
 
 !> **Those defaults describe a Postgres running on the same machine as kwirth**, which is the case when you
 launch kwirth locally for development, and almost never the case anywhere else. In **Kubernetes**,

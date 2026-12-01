@@ -137,6 +137,12 @@ kwirth:
     # Empty = derived from the cluster itself (cluster API server name or a cloud provider tag).
     # Set it explicitly in multi-cluster setups to tell them apart.
     clusterName: ""
+    # KWIRTH_INSTALLATION_ID — WHO this Kwirth is, instead of the uid of the cluster's kube-system namespace.
+    # Empty = that uid (the default, and what nearly every installation wants). Only for a SECOND Kwirth on
+    # the same cluster — e.g. a test installation next to the main one — which would otherwise be the same
+    # Kwirth for the routers' hubs, for federation and for the data its extensions keep per cluster.
+    # ⚠️ Never change it on an installation already in use: its data and its federation hang on it.
+    installationId: ""
     # KWIRTH_STORE — where Kwirth persists its configuration (users, API keys, extension configs).
     #   "" or "etcd" = Kubernetes Secrets and ConfigMaps in the release namespace (the default).
     #   A path (e.g. "/mnt/kwirth-data") = encrypted files under that path. Use it together with
@@ -186,6 +192,11 @@ kwirth:
     # KWIRTH_SQL_MAINTDB — the database Kwirth connects to for maintenance (creating extension databases).
     # "postgres" is the standard default.
     maintenanceDb: postgres
+    # KWIRTH_SQL_DATABASE_PREFIX — the prefix of the databases the extensions get: '<prefix><extension>'.
+    # Empty = "kwirth_" (kwirth_excubitor, kwirth_agora…). Set it when two Kwirths share ONE Postgres server,
+    # so each keeps its own databases (e.g. "kwirthtest_"). ⚠️ Changing it on an installation in use points
+    # it at new, empty databases: its data stays under the old names.
+    databasePrefix: ""
 
   # ---------------------------------------------------------------------------
   # Configuration persistence on a volume

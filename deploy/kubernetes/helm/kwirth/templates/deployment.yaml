@@ -93,6 +93,10 @@ spec:
             - name: KWIRTH_CLUSTER_NAME
               value: {{ . | quote }}
             {{- end }}
+            {{- with .Values.kwirth.config.installationId }}
+            - name: KWIRTH_INSTALLATION_ID
+              value: {{ . | quote }}
+            {{- end }}
             {{- if $store }}
             - name: KWIRTH_STORE
               value: {{ $store | quote }}
@@ -110,6 +114,10 @@ spec:
               value: {{ .Values.kwirth.sql.ssl | quote }}
             - name: KWIRTH_SQL_MAINTDB
               value: {{ .Values.kwirth.sql.maintenanceDb | quote }}
+            {{- with .Values.kwirth.sql.databasePrefix }}
+            - name: KWIRTH_SQL_DATABASE_PREFIX
+              value: {{ . | quote }}
+            {{- end }}
             {{- end }}
             {{- with .Values.kwirth.extraEnv }}
             {{- toYaml . | nindent 12 }}

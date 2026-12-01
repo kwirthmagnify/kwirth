@@ -314,6 +314,17 @@ test('sql: the connection goes to the env and the password to the Secret', () =>
     assert.equal(env.KWIRTH_SQL_MAINTDB, 'maint')
     assert.equal(env.KWIRTH_SQL_PASSWORD, undefined)
     assert.deepEqual(find(docs, 'Secret', 'kwirth-env').stringData, { KWIRTH_SQL_PASSWORD: 'pw' })
+    assert.equal(env.KWIRTH_SQL_DATABASE_PREFIX, undefined, 'no prefix unless asked: the databases stay kwirth_*')
+})
+
+// 2026-12-01 · a second Kwirth on the same cluster and the same Postgres: its own identity and its own databases
+test('installationId and sql.databasePrefix reach the env only when set', () => {
+    const env = envOf(find(render(['--set', 'kwirth.config.installationId=22222222-2222-2222-2222-222222222222', '--set', 'kwirth.sql.enabled=true', '--set', 'kwirth.sql.host=pg.db', '--set', 'kwirth.sql.databasePrefix=kwirthtest_']), 'Deployment'))
+    assert.equal(env.KWIRTH_INSTALLATION_ID, '22222222-2222-2222-2222-222222222222')
+    assert.equal(env.KWIRTH_SQL_DATABASE_PREFIX, 'kwirthtest_')
+    const off = envOf(find(render(['--set', 'kwirth.sql.databasePrefix=kwirthtest_']), 'Deployment'))
+    assert.equal(off.KWIRTH_SQL_DATABASE_PREFIX, undefined, 'without sql.enabled there is no SQL env at all')
+    assert.equal(off.KWIRTH_INSTALLATION_ID, undefined)
 })
 
 test('license, cluster name, previous log lines, port and the other switches', () => {
