@@ -54,7 +54,7 @@ export const fakeCluster = (options: IFakeClusterOptions = {}): IFakeCluster => 
         coreApi: {
             readNamespacedConfigMap: async () => {
                 if (options.trivyMissing) throw new Error('configmaps "trivy-operator-trivy-config" not found')
-                return { data: { 'trivy.tag': '0.58.1' } }
+                return { data: { 'trivy.tag': '0.58.1', 'trivy.command': 'filesystem' } }
             },
             readNamespacedPod: async () => ({ metadata: { ownerReferences: [] } }),
         },

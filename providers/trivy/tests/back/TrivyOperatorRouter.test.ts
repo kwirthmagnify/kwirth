@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { TrivyProvider } from '../../src/index'
 import { fakeCluster } from '../helpers'
+import { ITrivyOperatorStatus } from '../../src/TrivyTypes'
 
 /*
     The config router: managing the Trivy Operator, which moved here from the trivy plugin in 0.4.0.
@@ -86,7 +87,49 @@ test('with admin, the status says the operator is installed', async () => {
     const provider: any = new TrivyProvider(clusterInfo, {})
     const res = await call(provider, 'get', '/status', `Bearer ${key('cluster,admin::::')}`)
     assert.equal(res.code, 200)
-    assert.equal((res.body as any).installed, true)
+    assert.equal((res.body as ITrivyOperatorStatus).installed, true)
+})
+
+test('🔴 the status carries the versions RUNNING in the cluster, not the bundled one', async () => {
+    // Until 0.4.3 the detail printed the bundled version as if it were the installed one, so an
+    // operator installed by an older provider looked up to date and nothing offered to upgrade it.
+    const { clusterInfo } = fakeCluster()   // deployment image trivy-operator:0.24.1, trivy.tag 0.58.1
+    const provider: any = new TrivyProvider(clusterInfo, {})
+    const status = (await call(provider, 'get', '/status', `Bearer ${key('admin::::')}`)).body as ITrivyOperatorStatus
+    assert.equal(status.installedVersion, '0.24.1')
+    assert.equal(status.trivyVersion, '0.58.1')
+    assert.equal(status.bundledVersion, '0.36.1')
+    assert.match(status.detail, /operator 0\.24\.1/)
+    assert.match(status.detail, /Trivy 0\.58\.1/)
+    assert.match(status.detail, /installs 0\.36\.1/)
+})
+
+test('an installed operator whose deployment cannot be read says unknown instead of failing', async () => {
+    const { clusterInfo } = fakeCluster()
+    clusterInfo.appsApi.readNamespacedDeployment = async () => { throw new Error('deployments "trivy-operator" not found') }
+    const provider: any = new TrivyProvider(clusterInfo, {})
+    const res = await call(provider, 'get', '/status', `Bearer ${key('admin::::')}`)
+    const status = res.body as ITrivyOperatorStatus
+    assert.equal(res.code, 200)
+    assert.equal(status.installed, true)
+    assert.equal(status.installedVersion, undefined)
+    assert.match(status.detail, /operator unknown/)
+})
+
+test('🔴 the bundled manifest IS the version the status announces, with Trivy 0.76.1 and the local changes', async () => {
+    // TRIVY_OPERATOR_BUNDLED_VERSION and the imported manifest have to move together: if only one is
+    // bumped, the dialog offers an upgrade that installs something else — or never offers it.
+    const { clusterInfo } = fakeCluster()
+    const provider: any = new TrivyProvider(clusterInfo, {})
+    const { bundledVersion } = (await call(provider, 'get', '/status', `Bearer ${key('admin::::')}`)).body as ITrivyOperatorStatus
+    const yaml: string = provider.operatorYaml()
+    assert.ok(yaml.includes(`image: "mirror.gcr.io/aquasec/trivy-operator:${bundledVersion}"`), 'the manifest installs another operator version')
+    assert.ok(yaml.includes('trivy.tag: "0.76.1"'), 'the manifest does not carry Trivy 0.76.1')
+    // the four local changes over upstream's static manifest
+    assert.ok(yaml.includes('\\"runAsUser\\":0'), 'scan jobs lost runAsUser 0')
+    assert.ok(yaml.includes('OPERATOR_CONCURRENT_SCAN_JOBS_LIMIT: "5"'), 'concurrent scan jobs are not 5')
+    assert.ok(yaml.includes('trivy.command: "filesystem"'), "trivy.command is not 'filesystem'")
+    assert.ok(yaml.includes('trivy.ignoreUnfixed: "true"'), 'ignoreUnfixed is not on')
 })
 
 test('with admin and no operator in the cluster, the status says so instead of failing', async () => {
@@ -96,5 +139,6 @@ test('with admin and no operator in the cluster, the status says so instead of f
     const provider: any = new TrivyProvider(clusterInfo, {})
     const res = await call(provider, 'get', '/status', `Bearer ${key('admin::::')}`)
     assert.equal(res.code, 200)
-    assert.equal((res.body as any).installed, false)
+    assert.equal((res.body as ITrivyOperatorStatus).installed, false)
+    assert.equal((res.body as ITrivyOperatorStatus).bundledVersion, '0.36.1', 'the dialog cannot say what INSTALL would put there')
 })

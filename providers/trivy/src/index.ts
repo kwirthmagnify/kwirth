@@ -3,8 +3,8 @@ import zlib from 'zlib'
 import { IExtensionLogger, IProvider, IProviderSubscriber, createCrdInformer, ICrdInformerHandlers, applyAllResources, deleteAllResources, scopeAllows } from '@kwirthmagnify/kwirth-common-back'
 import { accessKeyDeserialize } from '@kwirthmagnify/kwirth-common'
 // @ts-ignore the build gzips it into a base64 string: 131 KB of YAML cannot be read from disk at runtime
-import trivyOperatorYamlGz from './trivy-operator-0.30.1.yaml'
-import { ITrivyAsset, ITrivySubscriptionData, ITrivyProviderEvent, ITrivyMeta, ITrivyMetaEvent, ETrivyEventKind, TRIVY_API_VERSION, TRIVY_API_GROUP, TRIVY_API_VULN_PLURAL, TRIVY_API_AUDIT_PLURAL, TRIVY_API_SBOM_PLURAL, TRIVY_API_EXPOSED_PLURAL, TRIVY_API_RBAC_PLURAL, TRIVY_API_CLUSTER_RBAC_PLURAL } from './TrivyTypes'
+import trivyOperatorYamlGz from './trivy-operator-0.36.1.yaml'
+import { ITrivyAsset, ITrivySubscriptionData, ITrivyProviderEvent, ITrivyMeta, ITrivyMetaEvent, ITrivyOperatorStatus, ETrivyEventKind, TRIVY_API_VERSION, TRIVY_API_GROUP, TRIVY_API_VULN_PLURAL, TRIVY_API_AUDIT_PLURAL, TRIVY_API_SBOM_PLURAL, TRIVY_API_EXPOSED_PLURAL, TRIVY_API_RBAC_PLURAL, TRIVY_API_CLUSTER_RBAC_PLURAL } from './TrivyTypes'
 
 const ALL_PLURALS = [TRIVY_API_VULN_PLURAL, TRIVY_API_AUDIT_PLURAL, TRIVY_API_SBOM_PLURAL, TRIVY_API_EXPOSED_PLURAL, TRIVY_API_RBAC_PLURAL, TRIVY_API_CLUSTER_RBAC_PLURAL]
 
@@ -12,6 +12,14 @@ const ALL_PLURALS = [TRIVY_API_VULN_PLURAL, TRIVY_API_AUDIT_PLURAL, TRIVY_API_SB
 const TRIVY_NS = 'trivy-system'
 const TRIVY_CONFIGMAP = 'trivy-operator-trivy-config'
 const TRIVY_OPERATOR_DEPLOY = 'trivy-operator'
+/*
+    The operator version this provider installs — the one in the name of the manifest imported above.
+    🔴 Bump BOTH together: the dialog compares this with what runs in the cluster to offer the upgrade.
+    The manifest is upstream's static one (deploy/static/trivy-operator.yaml at that tag) with four
+    local changes: scanJob runAsUser 0, 5 concurrent scan jobs, trivy.command 'filesystem' and
+    trivy.ignoreUnfixed 'true'.
+*/
+const TRIVY_OPERATOR_BUNDLED_VERSION = '0.36.1'
 
 
 export class TrivyProvider implements IProvider {
@@ -116,16 +124,33 @@ export class TrivyProvider implements IProvider {
             next()
         })
 
+        /*
+            The versions are READ from the cluster: the operator's from its deployment image, Trivy's from
+            the configmap. Until 0.4.3 the detail printed the bundled version, so an operator installed by
+            an older provider looked up to date — and the dialog had no reason to offer an upgrade.
+        */
         this.configRouter.get('/status', async (_req: Request, res: Response) => {
+            let status: ITrivyOperatorStatus
             try {
                 const cm = await this.clusterInfo.coreApi?.readNamespacedConfigMap({ name: TRIVY_CONFIGMAP, namespace: TRIVY_NS })
-                if (!cm?.data) res.status(200).json({ installed: false, detail: `No Trivy config map in namespace '${TRIVY_NS}'` })
-                else res.status(200).json({ installed: true, detail: `Installed [${cm.data['trivy.command']}, 0.30.1]` })
+                if (!cm?.data) status = { installed: false, detail: `No Trivy config map in namespace '${TRIVY_NS}'`, bundledVersion: TRIVY_OPERATOR_BUNDLED_VERSION }
+                else {
+                    const installedVersion = await this.readOperatorVersion()
+                    const trivyVersion: string | undefined = cm.data['trivy.tag']
+                    status = {
+                        installed: true,
+                        detail: `Installed [${cm.data['trivy.command']}] — operator ${installedVersion ?? 'unknown'}, Trivy ${trivyVersion ?? 'unknown'} · this provider installs ${TRIVY_OPERATOR_BUNDLED_VERSION}`,
+                        installedVersion,
+                        trivyVersion,
+                        bundledVersion: TRIVY_OPERATOR_BUNDLED_VERSION
+                    }
+                }
             }
             catch {
                 // Not an error: the configMap missing is exactly how 'not installed' looks
-                res.status(200).json({ installed: false, detail: `Not installed (no Trivy configMap in '${TRIVY_NS}')` })
+                status = { installed: false, detail: `Not installed (no Trivy configMap in '${TRIVY_NS}')`, bundledVersion: TRIVY_OPERATOR_BUNDLED_VERSION }
             }
+            res.status(200).json(status)
         })
 
         this.configRouter.post('/install', async (_req: Request, res: Response) => {
@@ -318,14 +343,21 @@ export class TrivyProvider implements IProvider {
         catch (err) {
             this.log.warning(`Could not read ${TRIVY_CONFIGMAP} (is Trivy Operator installed?): ${err instanceof Error ? err.message : err}`)
         }
+        const operatorVersion = await this.readOperatorVersion()
+        if (operatorVersion !== undefined) meta.operatorVersion = operatorVersion
+        return meta
+    }
+
+    /** The operator's version as RUNNING in the cluster: its deployment's image tag. */
+    private readOperatorVersion = async (): Promise<string | undefined> => {
         try {
             const dep = await this.clusterInfo.appsApi.readNamespacedDeployment({ name: TRIVY_OPERATOR_DEPLOY, namespace: TRIVY_NS })
-            meta.operatorVersion = this.parseImageTag(dep.spec?.template?.spec?.containers?.[0]?.image)
+            return this.parseImageTag(dep.spec?.template?.spec?.containers?.[0]?.image)
         }
         catch (err) {
             this.log.warning(`Could not read the trivy-operator deployment: ${err instanceof Error ? err.message : err}`)
+            return undefined
         }
-        return meta
     }
 
     private parseImageTag = (image: string | undefined): string | undefined => {

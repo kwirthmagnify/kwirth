@@ -17,7 +17,7 @@ spec:
     spec:
       containers:
         - name: trivy-server
-          image: mirror.gcr.io/aquasec/trivy:0.69.3   # el mismo que usa el operator (del ConfigMap)
+          image: mirror.gcr.io/aquasec/trivy:0.76.1   # el mismo que usa el operator (del ConfigMap)
           args: ["server", "--listen", "0.0.0.0:4954"]
           ports: [{ containerPort: 4954 }]
           volumeMounts: [{ name: cache, mountPath: /root/.cache/trivy }]

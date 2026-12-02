@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Typography } from '@mui/material'
+import { ITrivyOperatorStatus } from '../TrivyTypes'
+import { canUpgrade } from './operatorUpgrade'
 
 /*
     Managing the Trivy Operator: what the gear of this provider opens.
@@ -19,13 +21,8 @@ interface IProviderConfigDialogProps {
 
 const ROUTE = '/core/providerconfig/trivy'
 
-interface IOperatorStatus {
-    installed: boolean
-    detail: string
-}
-
 const TrivyOperatorDialog: React.FC<IProviderConfigDialogProps> = (props: IProviderConfigDialogProps) => {
-    const [status, setStatus] = useState<IOperatorStatus | undefined>(undefined)
+    const [status, setStatus] = useState<ITrivyOperatorStatus | undefined>(undefined)
     const [busy, setBusy] = useState<'' | 'install' | 'remove' | 'status'>('status')
     const [error, setError] = useState('')
 
@@ -37,7 +34,7 @@ const TrivyOperatorDialog: React.FC<IProviderConfigDialogProps> = (props: IProvi
         try {
             const r = await fetch(`${props.backendUrl}${ROUTE}/status`, { headers: auth })
             if (!r.ok) throw new Error(`${r.status} ${await r.text()}`)
-            setStatus(await r.json() as IOperatorStatus)
+            setStatus(await r.json() as ITrivyOperatorStatus)
         }
         catch (err) {
             setStatus(undefined)
@@ -59,7 +56,7 @@ const TrivyOperatorDialog: React.FC<IProviderConfigDialogProps> = (props: IProvi
             if (!r.ok) throw new Error(`${r.status} ${await r.text()}`)
         }
         catch (err) {
-            setError(`${what === 'install' ? 'Installing' : 'Removing'} the operator failed: ${err}`)
+            setError(`${what === 'install' ? (upgrade ? 'Upgrading' : 'Installing') : 'Removing'} the operator failed: ${err}`)
         }
         finally { await readStatus() }
     }
@@ -67,6 +64,7 @@ const TrivyOperatorDialog: React.FC<IProviderConfigDialogProps> = (props: IProvi
     useEffect(() => { void readStatus() }, [])
 
     const working = busy !== ''
+    const upgrade = canUpgrade(status)
 
     return (
         <Dialog open={true} maxWidth='sm' fullWidth>
@@ -90,8 +88,9 @@ const TrivyOperatorDialog: React.FC<IProviderConfigDialogProps> = (props: IProvi
                     {error && <Alert severity='error' onClose={() => setError('')}>{error}</Alert>}
 
                     <Stack direction='row' spacing={1}>
-                        <Button variant='outlined' disabled={working || status?.installed === true} onClick={() => act('install')}>
-                            {busy === 'install' ? <CircularProgress size={18} /> : 'INSTALL'}
+                        {/* One button, its label says what it will do: never a second one that comes and goes. */}
+                        <Button variant='outlined' disabled={working || (status?.installed === true && !upgrade)} onClick={() => act('install')}>
+                            {busy === 'install' ? <CircularProgress size={18} /> : (upgrade ? 'UPGRADE' : 'INSTALL')}
                         </Button>
                         <Button variant='outlined' color='error' disabled={working || status?.installed === false} onClick={() => act('remove')}>
                             {busy === 'remove' ? <CircularProgress size={18} /> : 'REMOVE'}
@@ -101,8 +100,8 @@ const TrivyOperatorDialog: React.FC<IProviderConfigDialogProps> = (props: IProvi
                     <Typography variant='caption' sx={{
                         color: 'text.secondary'
                     }}>
-                        Installing deploys the operator, its CRDs and its RBAC across the cluster; removing takes
-                        them away, and the reports with them.
+                        Installing deploys the operator, its CRDs and its RBAC across the cluster; upgrading applies
+                        the newer ones over them and keeps the reports; removing takes them away, and the reports with them.
                     </Typography>
                 </Stack>
             </DialogContent>

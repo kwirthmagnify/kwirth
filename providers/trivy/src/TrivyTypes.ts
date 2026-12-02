@@ -52,6 +52,22 @@ export interface ITrivyMeta {
     operatorVersion?: string   // trivy-operator image tag — metadata
 }
 
+/*
+    What '/status' of the config router answers, and what the gear's dialog paints.
+
+    It carries BOTH versions — the one running in the cluster and the one this provider installs —
+    because the button that upgrades depends on comparing them: an operator installed by an older
+    provider stays on its version forever unless somebody re-applies the manifest, and the dialog had no
+    way to say so (until 0.4.3 the detail printed the bundled version as if it were the installed one).
+*/
+export interface ITrivyOperatorStatus {
+    installed: boolean
+    detail: string
+    installedVersion?: string   // operator running in the cluster (image tag of the trivy-operator deployment)
+    trivyVersion?: string       // trivy.tag of the configmap
+    bundledVersion: string      // operator version this provider installs
+}
+
 /** Meta event: delivers the Trivy installation info on subscribing. */
 export interface ITrivyMetaEvent {
     eventKind: ETrivyEventKind.META
