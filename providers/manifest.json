@@ -279,6 +279,20 @@
   {
     "extensionType": "provider",
     "id": "trivy",
+    "version": "0.4.4",
+    "tags": [
+      "security",
+      "vulnerabilities",
+      "kubernetes"
+    ],
+    "name": "Trivy Provider",
+    "url": "https://registry.npmjs.org/@kwirthmagnify/kwirth-provider-trivy/-/kwirth-provider-trivy-0.4.4.tgz",
+    "description": "Trivy Operator provider for Kwirth — watches Kubernetes CRDs produced by Trivy Operator and dispatches security reports to subscribed channels",
+    "website": "https://kwirthmagnify.dev"
+  },
+  {
+    "extensionType": "provider",
+    "id": "trivy",
     "version": "0.4.3",
     "tags": [
       "security",
