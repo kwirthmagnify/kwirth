@@ -710,10 +710,14 @@ export const zodFromExample = (example: Record<string, unknown>): z.ZodObject<Re
 // Git host credentials for source investigation (the source-repos toolset: read, compare, tree, search, history).
 // The consumer provisions these (Agora keeps them in its own per-channel config). There are no anonymous calls:
 // a repo is reachable only if some credential here matches its host, whether the repo is public or not.
+// Two tokens (0.5.96, plans/iac-changes/PRD.md D8): `token` READS, and is the only one the read tools use;
+// `writeToken`, optional, is the only one a tool that WRITES may use (source-repos-ops: branch, commit, PR/MR).
+// Without it the repo takes no proposals: writing is opt-in per repo, and revoking it leaves reading untouched.
 export interface ISourceRepoCred {
     host: string                       // e.g. 'github.com', 'gitlab.com', 'gitlab.mycompany.com'
     type: 'github' | 'gitlab'
     token: string
+    writeToken?: string
     apiBaseUrl?: string                // on-prem API override (e.g. 'https://gitlab.mycompany.com/api/v4')
 }
 
