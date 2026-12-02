@@ -33,6 +33,11 @@ apply), so the CRDs and every report already written stay where they are. Never 
 installing again — REMOVE deletes the CRDs, and the reports with them. An operator newer than the bundled
 one is left alone: the button would be a downgrade.
 
+After installing, upgrading or removing from the gear, the provider sends the new Trivy version to every
+channel already subscribed (since `0.4.4`; before, they kept the old one until the back restarted). A
+change made outside Kwirth — `helm`, `kubectl` — is not seen until the back restarts: the configmap is
+not watched.
+
 It also expects the standard installation layout to read the Trivy version — namespace
 `trivy-system`, configmap `trivy-operator-trivy-config`, deployment `trivy-operator`. A
 non-standard install still delivers reports; only the version metadata goes missing.

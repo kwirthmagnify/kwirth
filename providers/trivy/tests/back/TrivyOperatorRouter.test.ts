@@ -1,8 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { TrivyProvider } from '../../src/index'
-import { fakeCluster } from '../helpers'
-import { ITrivyOperatorStatus } from '../../src/TrivyTypes'
+import { fakeCluster, fakeSubscriber, settle, IFakeSubscriber } from '../helpers'
+import { ITrivyOperatorStatus, ETrivyEventKind } from '../../src/TrivyTypes'
 
 /*
     The config router: managing the Trivy Operator, which moved here from the trivy plugin in 0.4.0.
@@ -114,6 +114,43 @@ test('an installed operator whose deployment cannot be read says unknown instead
     assert.equal(status.installed, true)
     assert.equal(status.installedVersion, undefined)
     assert.match(status.detail, /operator unknown/)
+})
+
+const metaVersions = (s: IFakeSubscriber): (string | undefined)[] =>
+    s.events.filter(e => e.event?.eventKind === ETrivyEventKind.META).map(e => e.event.meta.trivyVersion)
+
+test('🔴 installing or upgrading sends the NEW version to the subscribers that were already there', async () => {
+    // Seen with 0.4.3 on security-pro and frs: after UPGRADE, Excubitor — subscribed since the back
+    // started — kept saying 'Trivy 0.69.3', because the meta only travelled on subscribing.
+    const { clusterInfo } = fakeCluster()
+    let tag = '0.69.3'
+    clusterInfo.coreApi.readNamespacedConfigMap = async () => ({ data: { 'trivy.tag': tag, 'trivy.command': 'filesystem' } })
+    clusterInfo.objectsApi = { patch: async () => { tag = '0.76.1'; return {} } }   // the apply is what changes it
+    const provider: any = new TrivyProvider(clusterInfo, {})
+    const subscriber = fakeSubscriber()
+    await provider.addSubscriber(subscriber, {})
+    await settle()
+    assert.deepEqual(metaVersions(subscriber), ['0.69.3'])
+
+    const res = await call(provider, 'post', '/install', `Bearer ${key('admin::::')}`)
+    assert.equal(res.code, 200)
+    assert.deepEqual(metaVersions(subscriber), ['0.69.3', '0.76.1'], 'the subscriber never heard of the upgrade')
+})
+
+test('a subscriber that falls over keeps neither the others without the version nor the install from succeeding', async () => {
+    const { clusterInfo } = fakeCluster()
+    clusterInfo.objectsApi = { patch: async () => ({}) }
+    const provider: any = new TrivyProvider(clusterInfo, {})
+    const broken = fakeSubscriber(true)
+    const healthy = fakeSubscriber()
+    await provider.addSubscriber(broken, {}).catch(() => undefined)
+    await provider.addSubscriber(healthy, {})
+    await settle()
+    const before = metaVersions(healthy).length
+
+    const res = await call(provider, 'post', '/install', `Bearer ${key('admin::::')}`)
+    assert.equal(res.code, 200, 'one broken subscriber turned the install into a failure')
+    assert.equal(metaVersions(healthy).length, before + 1, 'the healthy subscriber was left without the version')
 })
 
 test('🔴 the bundled manifest IS the version the status announces, with Trivy 0.76.1 and the local changes', async () => {

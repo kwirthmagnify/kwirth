@@ -157,6 +157,7 @@ export class TrivyProvider implements IProvider {
             try {
                 await applyAllResources(this.operatorYaml(), this.clusterInfo)
                 this.log.info('Trivy Operator installed')
+                await this.broadcastTrivyMeta()
                 res.status(200).json({ ok: true })
             }
             catch (err) {
@@ -169,6 +170,7 @@ export class TrivyProvider implements IProvider {
             try {
                 await deleteAllResources(this.operatorYaml(), this.clusterInfo)
                 this.log.info('Trivy Operator removed')
+                await this.broadcastTrivyMeta()
                 res.status(200).json({ ok: true })
             }
             catch (err) {
@@ -332,6 +334,31 @@ export class TrivyProvider implements IProvider {
         const event: ITrivyMetaEvent = { eventKind: ETrivyEventKind.META, meta }
         this.deliveries++
         subscriber.processProviderEvent(this.id, event)
+    }
+
+    /*
+        🔴 The meta again, to EVERY subscriber, after installing, upgrading or removing the operator.
+
+        It used to travel only on subscribing, so the subscribers that were already there — Excubitor
+        subscribes when the back starts — kept the old version after an UPGRADE from the gear, and kept
+        reporting 'Trivy behind' until the back restarted (seen on security-pro and frs with 0.4.3).
+        Excubitor already handles a version that changes ('Trivy version drift'); it just never got one.
+
+        A change made OUTSIDE Kwirth (helm, kubectl) still needs the back restarted: the provider does
+        not watch the configmap.
+
+        One subscriber that falls over must not keep the others without it, nor turn the install into
+        a failure: the operator is installed either way.
+    */
+    private broadcastTrivyMeta = async (): Promise<void> => {
+        for (const subscriber of this.subscribers.keys()) {
+            try {
+                await this.sendTrivyMeta(subscriber)
+            }
+            catch (err) {
+                this.log.warning(`Could not deliver the new Trivy version to a subscriber: ${err instanceof Error ? err.message : err}`)
+            }
+        }
     }
 
     private readTrivyMeta = async (): Promise<ITrivyMeta> => {
