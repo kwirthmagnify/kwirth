@@ -737,6 +737,8 @@ export interface IToolContext {
     consumer?: object
     // 0.5.95 · the Kwirth user who asked for this run (Agora: who mentioned the bot); lent to the tools as host.requester
     requester?: string
+    // 0.5.97 · one id per run (Agora: per answer of the bot), different in every one; lent to the tools as host.runId
+    runId?: string
 }
 
 // Parse a repo reference (full URL or 'owner/name'; bare form assumes github.com). Owner keeps GitLab subgroups.
@@ -1025,6 +1027,13 @@ export interface IToolHost {
         tool to RECORD who asked — never to decide what is allowed: that is the grant and the product's permission.
     */
     requester?: string
+    /*
+        0.5.97 · the id of this run (Agora: one answer of the bot), different in every run. For a tool that writes in
+        two steps to know whether a person answered between its dry run and its real run: a confirmToken issued in
+        THIS run cannot be redeemed in it, because nobody confirmed it — the model did. Absent from a product that
+        does not give it: then the tool cannot tell, and behaves as before.
+    */
+    runId?: string
     k8s?: IK8sCapability
     metrics?: IMetricsCapability
     events?: IEventsCapability
@@ -1289,7 +1298,7 @@ const execFacade = (execApi: Exec, context: IToolContext): IExecCapability => ({
  * declaration to stop meaning anything.
  */
 export const buildToolHost = (requires: ECapability[], context: IToolContext, providers?: string[], config: TAiToolsetConfig = {}): IToolHost => {
-    const host: IToolHost = { trace: context.trace, config, ...(context.requester ? { requester: context.requester } : {}) }
+    const host: IToolHost = { trace: context.trace, config, ...(context.requester ? { requester: context.requester } : {}), ...(context.runId ? { runId: context.runId } : {}) }
     const ci = context.clusterInfo
     // No cluster means no cluster capability, even when declared: better that the tool receives
     // 'undefined' and says so, than handing it a half-built facade that fails from the inside.

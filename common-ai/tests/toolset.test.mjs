@@ -163,6 +163,13 @@ test('0.5.95 · quien pidio la ejecucion llega al host cuando el producto lo dic
     assert.equal('requester' in buildToolHost([], fakeContext()), false)
 })
 
+test('0.5.97 · el id de la ejecucion llega al host cuando el producto lo da, y solo entonces', () => {
+    const run = buildToolHost([], { ...fakeContext(), requester: 'julia', runId: 'run-1' })
+    assert.equal(run.runId, 'run-1')
+    assert.deepEqual(Object.keys(run), ['trace', 'config', 'requester', 'runId'])
+    assert.equal('runId' in buildToolHost([], fakeContext()), false)
+})
+
 test('la fachada de cluster NO deja pasar las credenciales del core', () => {
     // clusterInfo carries saToken, token, senders and webhooks. A third-party toolset has no business
     // seeing them, and handing over the whole object is exactly the catch-all this contract came to close.
