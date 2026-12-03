@@ -59,6 +59,24 @@ of each file**, and the bot shows them to you.
 it; the tool never does either. That is why there is no confirmation step and no setting: when a change must be
 reviewed before it is applied, the object is managed with IaC or GitOps, and the bot only proposes it here.
 
+## A 404 says which of the three it is
+
+*(0.1.5)* Before writing anything the tool reads, in this order, the repository, the base branch and each file at
+that branch. When one of them is missing, the answer says which, and everything before it is known to exist:
+
+| What is missing | What the answer says |
+|---|---|
+| The repository | `GitHub 404: the repository org/infra does not exist, or the write token of github.com cannot see it` |
+| The base branch | `GitHub 404: the branch 'main' does not exist in org/infra (its default branch is 'master'). Nothing was written` |
+| The file | `GitHub 404: the file 'gitops/api.yaml' does not exist in org/infra at 'master' (the repository and the branch do). Nothing was written` |
+
+On GitLab they read the same, starting with `GitLab 404:`. A repository the token cannot see reads like one that
+does not exist: the provider answers 404 to both, so that a token does not learn what it may not read. Check that
+the repository's **write token** covers it (see [Configuring credentials](#configuring-credentials-the-write-token)).
+
+Without `baseBranch` the PR/MR goes into the repository's default branch, so a guessed `main` or `master` is never
+needed.
+
 ## An emergency fix and the PR
 
 When something is down and the object is managed by IaC, the right order is:
