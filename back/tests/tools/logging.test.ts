@@ -82,6 +82,16 @@ test('🔴 el nivel de un id gana al de su componente: un canal a trace con el r
     assert.equal(captured(() => agora.warning('ojo')).length, 1)
 })
 
+// QA 2026-12-03: Agora abre cada linea con '[agora]'; esas iban al logger compartido (sin id) y 'chan:agora' a trace no les llegaba.
+test('🔴 una linea que YA empieza por su id sigue el nivel de su id, y el id no se repite', () => {
+    withLevels({ [ELogComponent.CHANNEL]: ELogLevel.INFO, 'chan:agora': ELogLevel.TRACE })
+    const agora = componentLogger(ELogComponent.CHANNEL, 'agora')
+    const lines = captured(() => agora.trace('[agora][bot k3d] tool create_deployment'))
+    assert.equal(lines.length, 1, "la traza de un canal afinado a trace se perdio por traer su id delante")
+    assert.ok(lines[0].includes('[agora][bot k3d] tool create_deployment'))
+    assert.ok(!lines[0].includes('[agora] [agora]'), 'el id salio repetido')
+})
+
 test('un id sin nivel propio sigue al de su componente', () => {
     withLevels({ [ELogComponent.PROVIDER]: ELogLevel.ERROR })
     const metrics = componentLogger(ELogComponent.PROVIDER, 'metrics')

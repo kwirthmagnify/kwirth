@@ -249,7 +249,9 @@ export const componentLogger = (component: ELogComponent, id: string): IComponen
     const prefixed = (message: unknown): string => {
         if (message instanceof Error) return `[${id}] ${message.stack ?? message.message}`
         if (typeof message === 'object' && message !== null) return `[${id}] ${JSON.stringify(message)}`
-        return `[${id}] ${String(message)}`
+        // Not repeated when the message already opens with it: some plugins have written their id by hand for a long time
+        const text = String(message)
+        return text.startsWith(`[${id}]`) ? text : `[${id}] ${text}`
     }
     // Noted down so the dialog can offer it: this runs when a channel, provider or sender starts, so what
     // is collected is exactly what can write.

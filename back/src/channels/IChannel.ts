@@ -16,18 +16,22 @@ export type TChannelConstructor = (new (clusterInfo:ClusterInfo, backChannelObje
     Here every channel gets ITS object, with the id put in front by the core. Whatever a plugin wants
     to add after that — its subsystem, its instance — still works and reads behind the id.
 
-    The prefix is not repeated when the message already opens with exactly the channel id: some plugins
-    have been writing it by hand for a long time, and '[excubitor] [excubitor] ...' helps nobody.
+    The prefix is not repeated when the message already opens with exactly the channel id (componentLogger
+    sees to it): some plugins have been writing it by hand for a long time, and '[excubitor] [excubitor] ...'
+    helps nobody.
+
+    Such a message used to go to the SHARED logger to avoid the repetition, and that one writes with no id:
+    the per-channel level ('chan:agora' at trace) never reached it, and Agora —which opens every line with
+    '[agora]'— stayed mute at trace (QA, 2026-12-03). Every line goes through the channel's own logger now.
 */
 const withChannelId = (backChannelObject: IBackChannelObject, channelId: string): IBackChannelObject => {
     const log = componentLogger(ELogComponent.CHANNEL, channelId)
-    const alreadySaysIt = (message: unknown): boolean => typeof message === 'string' && message.startsWith(`[${channelId}]`)
     return {
         ...backChannelObject,
-        logInfo: (message: unknown) => alreadySaysIt(message) ? backChannelObject.logInfo?.(message) : log.info(message),
-        logTrace: (message: unknown) => alreadySaysIt(message) ? backChannelObject.logTrace?.(message) : log.trace(message),
-        logWarning: (message: unknown) => alreadySaysIt(message) ? backChannelObject.logWarning?.(message) : log.warning(message),
-        logError: (message: unknown) => alreadySaysIt(message) ? backChannelObject.logError?.(message) : log.error(message)
+        logInfo: (message: unknown) => log.info(message),
+        logTrace: (message: unknown) => log.trace(message),
+        logWarning: (message: unknown) => log.warning(message),
+        logError: (message: unknown) => log.error(message)
     }
 }
 
