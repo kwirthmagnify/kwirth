@@ -105,6 +105,7 @@
       * [K8s Deploy](/0.6.31/guide/extensions/aitoolsets/k8s-deploy)
       * [K8s Files](/0.6.31/guide/extensions/aitoolsets/k8s-files)
       * [Source Repos](/0.6.31/guide/extensions/aitoolsets/source-repos)
+      * [Source Repos Ops](/0.6.31/guide/extensions/aitoolsets/source-repos-ops)
       * [Playground](/0.6.31/guide/extensions/aitoolsets/playground)
     * [DCEs](/0.6.31/guide/extensions/dces/index)
       * [Sample](/0.6.31/guide/extensions/dces/sample)

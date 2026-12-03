@@ -119,7 +119,8 @@ One entry per Git host, so the tools can reach it:
 | **Host** | The **exact hostname**, as it appears in the repository URL: `github.com`, `gitlab.com`, `gitlab.mycompany.com`. It is matched character by character against the host of the repo being read, so a descriptive name (*"our GitLab"*) matches nothing — and neither does `https://gitlab.mycompany.com`, because this field is a hostname, **not a URL**: no scheme, no trailing slash. |
 | **Type** | GitHub or GitLab. |
 | **API base URL** | On-prem only — e.g. `https://gitlab.mycompany.com/api/v4`. **Leave it empty unless the API lives somewhere other than the host**: empty already means `https://<host>/api/v4` for GitLab and `https://api.github.com` for GitHub. It must point at the **API root**: a bare `https://gitlab.mycompany.com/` is the website, not the API, and every call will come back as an HTML login page. |
-| **Token** | A read-only token, scoped to the repositories the bot may read. On GitLab it needs **`read_api`**, not just `read_repository`: blob search goes through the API, and with the narrower scope everything works except `search_code`. |
+| **Read token** | A read-only token, scoped to the repositories the bot may read. On GitLab it needs **`read_api`**, not just `read_repository`: blob search goes through the API, and with the narrower scope everything works except `search_code`. These tools use **only** this token. |
+| **Write token** | Optional, and never used here: it is the only token [Source Repos Ops](source-repos-ops) writes with, to propose changes as a pull or merge request. Leave it empty and the host stays read-only. |
 
 Both of those fields are easy to get wrong, so the errors are written to be read by a human:
 
@@ -166,7 +167,8 @@ bot can tell you a service got more expensive after a deploy, but not why.
 - It is the **only toolset that talks outside the cluster**, and the only one that needs credentials of
   its own — which is why it is the only one declaring `REPOS`.
 - `read` but **`internal`**: source code is not a public artefact, even when the effect is harmless. Neither
-  tool ever writes to your repositories.
+  tool ever writes to your repositories. Writing — proposing a change as a PR/MR — is a separate toolset,
+  [Source Repos Ops](source-repos-ops), granted apart.
 - The tools do not interpret the code or score the change: they return commits and diffs as the provider gave
   them. Reading meaning into a diff is the model's job, and keeping it out of the tool is what makes the
   result reproducible.

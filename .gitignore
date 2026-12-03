@@ -133,6 +133,7 @@ kwirth-bundled.json
 /aitoolsets/k8s-deploy/
 /aitoolsets/k8s-files/
 /aitoolsets/source-repos/
+/aitoolsets/source-repos-ops/
 /aitoolsets/aws-serverless/
 /aitoolsets/aws-serverless-ops/
 /aitoolsets/azure-compute/
