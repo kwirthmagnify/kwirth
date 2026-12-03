@@ -41,6 +41,30 @@ code lives.
 
 Without the exact revision the model would read `main`, which is almost never what is deployed.
 
+### When there is no revision: the default branch, never a guess
+
+`get_source_file` and `list_repo_tree` take `ref` as **optional** (since 0.3.2). Left out, the toolset asks the
+repository for its **default branch** and reads that; the answer says which one in `ref`. A file in a GitOps
+repository, a README, a values file — anything that is not the code of a running image — is read this way.
+
+The reason is a real one: asked for a file *"in the repo"*, a bot passed `ref: main` to a repository whose
+branch is `master`, got a 404, and told the user the file did not exist. It existed. Guessing a branch name is
+now spelled out as forbidden in the tool description, and not needed.
+
+## A 404 says which of the three it is
+
+A 404 from GitHub or GitLab means one of three different things, and the toolset (since 0.3.2) asks the
+provider which one before answering:
+
+| What is missing | What the answer says |
+|---|---|
+| The repository — or the token cannot see it | `the repository <owner/name> does not exist, or the token of <host> cannot see it` |
+| The ref | `the ref 'main' does not exist in <owner/name> (its default branch is 'master')` — and that **nothing was said about the file** |
+| The file or directory | `the file '<path>' does not exist in <owner/name> at '<ref>' (the repository and the ref do)` |
+
+Only the last one lets the model say *"that file does not exist"*. With the second, the expected behaviour is to
+ask again at the default branch, which is what the bot does.
+
 ## Reading a big file: it arrives in chunks, and says so
 
 A source file is not returned whole. `get_source_file` fills a budget of 20 000 characters and tells you
