@@ -80,6 +80,13 @@ export interface IProviderOperationInfo {
 export interface IProviderOperationOptions {
     /** True: say what would change and change nothing. */
     dryRun: boolean
+    /**
+     * Who is running it: the id of the consuming extension, as the core's registry knows it. Set BY THE
+     * CORE in IProviderHandle.runOperation, so the producer can attribute the change in its own audit;
+     * whatever a consumer puts here is replaced. Absent when the core could not identify the consumer
+     * (or with a core older than this field).
+     */
+    consumerId?: string
 }
 
 /**
