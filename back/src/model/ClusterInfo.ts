@@ -88,9 +88,9 @@ interface ISubscriptionTarget {
     addSubscriber(subscriber: IProviderSubscriber, data: any): unknown
     removeSubscriber(subscriber: IProviderSubscriber): unknown
     updateSubscription?(subscriber: IProviderSubscriber, data: any): unknown
-    // the one-off read of the contract (IProvider.getData); a pluvider does not serve it
+    // the one-off read of the contract (IProvider.getData); optional for a provider and for a pluvider alike
     getData?(request: Record<string, unknown>): Promise<unknown>
-    // the operations of the contract (IProvider.getOperations / runOperation); a pluvider does not offer them
+    // the operations of the contract (IProvider.getOperations / runOperation); optional for both as well
     getOperations?(): IProviderOperationInfo[]
     runOperation?(name: string, args: Record<string, unknown>, options: IProviderOperationOptions): Promise<IProviderOperationResult>
 }
