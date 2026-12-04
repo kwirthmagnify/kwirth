@@ -35,7 +35,7 @@ test('runOperation: hands name, arguments and the dry-run flag to the provider a
     }]).getProvider('aws', consumer)!
     const r = await handle.runOperation('ecs-scale', { count: 2 }, { dryRun: true })
     assert.deepEqual(r, { success: true, dryRun: true, message: 'would scale to 2', preview: { before: 4, after: 2 } })
-    assert.deepEqual(seen, [{ name: 'ecs-scale', args: { count: 2 }, options: { dryRun: true } }])
+    assert.deepEqual(seen, [{ name: 'ecs-scale', args: { count: 2 }, options: { dryRun: true, consumerId: 'agora' } }])
 })
 
 test('runOperation: dryRun is a strict boolean on the way to the provider (anything but true is a real run)', async () => {
@@ -57,4 +57,28 @@ test('operating does not subscribe: the registry of subscriptions stays as it wa
     const clusterInfo = clusterInfoWith([{ id: 'aws', runOperation: async () => ({ success: true, dryRun: true }) }])
     await clusterInfo.getProvider('aws', consumer)!.runOperation('x', {}, { dryRun: true })
     assert.deepEqual(clusterInfo.getSubscriptions(), [])
+})
+
+test('runOperation: the producer is told WHO runs it (consumerId), and it is the core that says so, not the consumer', async () => {
+    const seen: (string | undefined)[] = []
+    const handle = clusterInfoWith([{ id: 'aws', runOperation: async (_n: string, _a: unknown, o: { dryRun: boolean; consumerId?: string }) => { seen.push(o.consumerId); return { success: true, dryRun: o.dryRun } } }]).getProvider('aws', consumer)!
+    await handle.runOperation('x', {}, { dryRun: true })
+    await handle.runOperation('x', {}, { dryRun: true, consumerId: 'someone-else' })
+    assert.deepEqual(seen, ['agora', 'agora'], 'whatever the consumer claims is replaced by the id the core knows')
+})
+
+test('a pluvider that serves reads and operations gets them through the handle, like a provider', async () => {
+    const clusterInfo = new ClusterInfo()
+    const seen: unknown[] = []
+    clusterInfo.pluviders.set('plugin:iter', {
+        addSubscriber: async () => { }, removeSubscriber: async () => { },
+        getData: async (request: Record<string, unknown>) => ({ asked: request }),
+        getOperations: () => [SCALE],
+        runOperation: async (name: string, _a: unknown, o: { dryRun: boolean; consumerId?: string }) => { seen.push({ name, ...o }); return { success: true, dryRun: o.dryRun } },
+    } as never)
+    const handle = clusterInfo.getProvider('plugin:iter', consumer)!
+    assert.deepEqual(await handle.getData({ q: 1 }), { asked: { q: 1 } })
+    assert.deepEqual(handle.getOperations(), [SCALE])
+    await handle.runOperation('import-map', {}, { dryRun: false })
+    assert.deepEqual(seen, [{ name: 'import-map', dryRun: false, consumerId: 'agora' }])
 })

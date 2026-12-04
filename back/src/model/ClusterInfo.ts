@@ -361,7 +361,8 @@ export class ClusterInfo {
                 if (typeof target.runOperation !== 'function') throw new Error(`Provider '${providerId}' has no operations`)
                 const how = options?.dryRun ? 'dry run of' : 'ran'
                 try {
-                    const result = await target.runOperation(name, args, { dryRun: options?.dryRun === true })
+                    // consumerId is the core's, never the consumer's: whatever came in options is replaced
+                    const result = await target.runOperation(name, args, { dryRun: options?.dryRun === true, consumerId })
                     providerLogger(providerId).info(`operation: '${edgeId}' ${how} '${name}' → ${result?.success ? 'ok' : `failed: ${result?.error ?? 'no reason given'}`}`)
                     return result
                 }
