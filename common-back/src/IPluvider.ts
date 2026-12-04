@@ -1,4 +1,4 @@
-import { IProviderSubscriber, IProviderSubscriptionHelp } from './IProvider'
+import { IProviderOperationInfo, IProviderOperationOptions, IProviderOperationResult, IProviderSubscriber, IProviderSubscriptionHelp } from './IProvider'
 
 /**
  * What the extension manager and provider-debug show about a pluvider. The consumer of a pluvider is
@@ -55,4 +55,21 @@ export interface IPluvider<TSub = unknown> {
      * knowing what to write in the subscription or what they are going to receive.
      */
     getSubscriptionHelp(): IProviderSubscriptionHelp
+
+    /**
+     * A one-off read (pull), as on IProvider. OPTIONAL: a pluvider that only pushes leaves it out. When
+     * present, the core's handle routes IProviderHandle.getData to it, as it does for a provider; when
+     * absent, the handle rejects with a clear error.
+     */
+    getData?(request: Record<string, unknown>): Promise<unknown>
+    /** What getData accepts (usage, example, fields). Expected whenever getData is implemented. */
+    getDataHelp?(): IProviderSubscriptionHelp
+
+    /**
+     * The operations it offers, as on IProvider: things that CHANGE what it produces (reads go through
+     * getData). OPTIONAL. Consumers reach them through IProviderHandle.runOperation, which is where the
+     * core logs who ran what; 'dryRun' says what would change and changes nothing.
+     */
+    getOperations?(): IProviderOperationInfo[]
+    runOperation?(name: string, args: Record<string, unknown>, options: IProviderOperationOptions): Promise<IProviderOperationResult>
 }
