@@ -3,6 +3,7 @@ import type { AppsV1Api, BatchV1Api, CoreV1Api, NetworkingV1Api, V1Eviction, V1J
 import { randomUUID } from 'crypto'
 const jsYaml = require('js-yaml')
 const k8s = require('@kubernetes/client-node')
+import type { Watch } from '@kubernetes/client-node' with { 'resolution-mode': 'import' }
 
 /*
     Where this module writes.
@@ -153,7 +154,19 @@ export function createCrdInformer(clusterInfo: any, apiGroup: string, apiVersion
  *  '/api/v1/services', '/apis/networking.k8s.io/v1/ingresses') and the `listFn` that returns {items}.
  *  Reused by createCrdInformer and by consumers of core resources (exposure, for instance). */
 export function createInformer(clusterInfo: any, watchPath: string, listFn: () => Promise<{ items: any[] }>, handlers: ICrdInformerHandlers): any {
-    const informer = k8s.makeInformer(clusterInfo.kubeConfig, watchPath, listFn)
+    /*
+        🔴 What makeInformer builds, but with a watch that asks for BOOKMARKS (see createResourceWatcher): the
+        library's informer opens its watch with only resourceVersion, so a quiet resource's watch is silent and
+        whatever sits in between closes it — every informer opened together was cut together every ten minutes
+        behind k3d's nginx, each one an 'informer error' (2026-12-05). The informer already handles a BOOKMARK.
+    */
+    const watch = new k8s.Watch(clusterInfo.kubeConfig)
+    const plainWatch = watch.watch.bind(watch)
+    watch.watch = (...args: Parameters<Watch['watch']>) => {
+        const [path, queryParams, callback, done] = args
+        return plainWatch(path, { ...queryParams, allowWatchBookmarks: true }, callback, done)
+    }
+    const informer = new k8s.ListWatch(watchPath, watch, listFn, false)
     if (handlers.onAdd)    informer.on('add',    handlers.onAdd)
     if (handlers.onUpdate) informer.on('update', handlers.onUpdate)
     if (handlers.onDelete) informer.on('delete', handlers.onDelete)
@@ -218,22 +231,40 @@ export function createResourceWatcher(clusterInfo: any, watchPath: string, onEve
         }
     }
 
+    // A watch that ended AFTER connecting: its normal life (the API server's timeout, or a proxy on the way). It
+    // reconnects quietly — one line per watch on every such close was a block of thirty lines at a time.
+    const reconnect = (): void => {
+        if (stopped) return
+        retryTimer = setTimeout(watchLoop, initialWait)
+    }
+
     const watchLoop = async (): Promise<void> => {
         if (stopped) return
-        // this attempt's watch has already ended (done was called)
+        // this attempt's watch has already ended (done was called), and whether it had connected
         let ended = false
+        let connected = false
         try {
             controller = await new k8s.Watch(clusterInfo.kubeConfig).watch(
                 watchPath,
-                { timeoutSeconds },
+                /*
+                    🔴 Bookmarks: the API server sends one every so often on every open watch, also on a resource
+                    where nothing changes. Without them a quiet watch is SILENT, and whatever sits between Kwirth
+                    and the API server closes silent connections: k3d's nginx at 10 min (proxy_timeout 600), an
+                    Azure load balancer at 4. Every watch, opened at the same moment, was cut at the same moment —
+                    a block of reconnections every ten minutes (2026-12-05).
+                */
+                { timeoutSeconds, allowWatchBookmarks: true },
                 (type: string, apiObj: any) => {
                     retryCount = 0
                     currentWait = initialWait
+                    // a bookmark only says the watch is alive: nothing changed, nothing to deliver
+                    if (type === 'BOOKMARK') return
                     if (apiObj && apiObj.metadata) onEvent(type, apiObj)
                 },
                 (err: any) => {
                     ended = true
-                    retry(err?.message || err?.Error || 'closed')
+                    if (connected) reconnect()
+                    else retry(err?.message || err?.Error || 'closed')
                 }
             )
             /*
@@ -248,6 +279,7 @@ export function createResourceWatcher(clusterInfo: any, watchPath: string, onEve
                 open", never just "returned".
             */
             if (!ended) {
+                connected = true
                 retryCount = 0
                 currentWait = initialWait
             }

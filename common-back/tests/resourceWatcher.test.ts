@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import http from 'node:http'
 import { AddressInfo } from 'node:net'
 import { KubeConfig } from '@kubernetes/client-node'
-import { createResourceWatcher } from '../src/KubernetesTools'
+import { createInformer, createResourceWatcher } from '../src/KubernetesTools'
 
 /*
     createResourceWatcher against a tiny local API server that speaks the watch protocol: one JSON line per
@@ -75,6 +75,35 @@ test('changes are delivered as they arrive, with their type', async () => {
     assert.deepEqual(got, ['ADDED a', 'DELETED a'])
     assert.ok(api.requests[0].startsWith('/api/v1/pods?'), api.requests[0])
     assert.ok(api.requests[0].includes('watch=true'))
+})
+
+test('🔴 the watch asks for bookmarks, and a BOOKMARK is not delivered as a change', async () => {
+    // Bookmarks keep a quiet watch from being silent: whatever sits in between (k3d's nginx, a cloud load
+    // balancer) closes silent connections, and every watch was cut at once every ten minutes (2026-12-05).
+    const api = await fakeApi([[line('BOOKMARK', { kind: 'Pod', metadata: { resourceVersion: '12345' } }), line('ADDED', { kind: 'Pod', metadata: { name: 'c' } }), 'KEEP']])
+    const got: string[] = []
+    const watcher = createResourceWatcher(clusterInfoFor(api.url), '/api/v1/pods', (type, obj) => { got.push(`${type} ${obj.metadata.name}`) }, { log: silent })
+    await until(() => got.length >= 1)
+    await new Promise(r => setTimeout(r, 100))
+    watcher.stop()
+    await api.close()
+    assert.ok(api.requests[0].includes('allowWatchBookmarks=true'), api.requests[0])
+    assert.deepEqual(got, ['ADDED c'])
+})
+
+test('🔴 an informer\'s watch asks for bookmarks too, and still delivers what it lists and what changes', async () => {
+    // The informer LISTs through listFn and then WATCHes: the request this fake API sees is that watch.
+    const api = await fakeApi([[line('BOOKMARK', { kind: 'ConfigMap', metadata: { resourceVersion: '2' } }), line('ADDED', { kind: 'ConfigMap', metadata: { name: 'later', resourceVersion: '3' } }), 'KEEP']])
+    const got: string[] = []
+    const informer = createInformer(clusterInfoFor(api.url), '/api/v1/configmaps',
+        async () => ({ metadata: { resourceVersion: '1' }, items: [{ kind: 'ConfigMap', metadata: { name: 'listed', resourceVersion: '1' } }] }),
+        { onAdd: (obj: any) => { got.push(obj.metadata.name) } })
+    await informer.start()
+    await until(() => got.length >= 2)
+    await informer.stop()
+    await api.close()
+    assert.ok(api.requests[0].includes('allowWatchBookmarks=true'), api.requests[0])
+    assert.deepEqual(got, ['listed', 'later'])
 })
 
 test('an object without metadata is not delivered', async () => {
