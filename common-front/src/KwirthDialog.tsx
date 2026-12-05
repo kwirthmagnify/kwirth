@@ -48,6 +48,12 @@ const KwirthDialog: React.FC<IKwirthDialogProps> = ({ open, kind, title, width, 
         if (open) setConfirmDiscard(false)
     }, [open])
 
+    // Asking to discard only makes sense while there is something to discard: putting things back as they were
+    // (dirty → false) returns to Save / Cancel.
+    useEffect(() => {
+        if (!dirty) setConfirmDiscard(false)
+    }, [dirty])
+
     const isSave = kind === EDialogKind.SAVE
     const titleContent = <>
         {title}
