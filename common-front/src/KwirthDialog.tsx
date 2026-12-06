@@ -12,7 +12,7 @@ import { DialogTitleHelp } from './DialogTitleHelp'
         While dirty the title carries the 'unsaved changes' mark. Cancel with nothing changed closes; with changes
         the actions turn into "Discard your changes?" → Discard (closes without saving) / Keep editing.
       - ACTION: one action of its own / Cancel (Promote, Create, Accept selected…). The main button is the
-        dialog's (`actionLabel`, `actionColor`, `actionDisabled`, `onAction`); Cancel always closes, no discard.
+        dialog's (`actionLabel`, `actionDisabled`, `onAction`); Cancel always closes, no discard.
 
     The actions bar: the dialog's own extra buttons (`actions`) on the left, then the error (`error`, fixed next to
     the buttons, never lost under the content's scroll), then the buttons on the right. While asking to discard,
@@ -38,7 +38,6 @@ export interface IKwirthDialogProps {
     onSave?: () => void               // SAVE: saves and closes (stays open only if it fails)
     saveDisabled?: boolean            // SAVE: validation, Save off even when dirty
     actionLabel?: React.ReactNode     // ACTION: text of the main button ('Promote', 'Accept selected (3)')
-    actionColor?: 'primary' | 'warning' | 'error'   // ACTION: colour of the main button (primary by default)
     actionDisabled?: boolean          // ACTION: main button off
     onAction?: () => void             // ACTION: the main button
     error?: string                    // next to the buttons
@@ -47,7 +46,7 @@ export interface IKwirthDialogProps {
     children: React.ReactNode
 }
 
-const KwirthDialog: React.FC<IKwirthDialogProps> = ({ open, kind, title, width, height, helpSection, docsUrl, onClose, dirty, onSave, saveDisabled, actionLabel, actionColor, actionDisabled, onAction, error, actions, testId, children }) => {
+const KwirthDialog: React.FC<IKwirthDialogProps> = ({ open, kind, title, width, height, helpSection, docsUrl, onClose, dirty, onSave, saveDisabled, actionLabel, actionDisabled, onAction, error, actions, testId, children }) => {
     const [confirmDiscard, setConfirmDiscard] = useState(false)
 
     useEffect(() => {
@@ -70,7 +69,7 @@ const KwirthDialog: React.FC<IKwirthDialogProps> = ({ open, kind, title, width, 
                 </>
             case EDialogKind.ACTION:
                 return <>
-                    <Button onClick={onAction} disabled={!!actionDisabled} variant='contained' color={actionColor ?? 'primary'}>{actionLabel}</Button>
+                    <Button onClick={onAction} disabled={!!actionDisabled} variant='contained'>{actionLabel}</Button>
                     <Button onClick={onClose} variant='outlined'>Cancel</Button>
                 </>
             case EDialogKind.CLOSE:
