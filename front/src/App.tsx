@@ -1208,6 +1208,7 @@ const App: React.FC<IAppProps> = (props:IAppProps) => {
             throw 'Invalid channel instance'
         }
         let newTab:ITabObject = {
+            id: crypto.randomUUID(),
             name: name,
             ws: undefined,
             keepAliveRef: undefined,
@@ -1656,7 +1657,8 @@ const App: React.FC<IAppProps> = (props:IAppProps) => {
                 if (tab.popout) {
                     repaintPopout(tab)
                 }
-                else if (selectedTab?.current?.name === tab.name) {
+                // the very tab shown, not one with its name: another with the same name is marked pending
+                else if (selectedTab?.current === tab) {
                     setChannelMessageAction({action: EChannelRefreshAction.REFRESH})
                 }
                 else {
@@ -2175,6 +2177,8 @@ const App: React.FC<IAppProps> = (props:IAppProps) => {
         let newTabs:ITabObject[] = []
         for (let tab of tabs.current) {
             let newTab:ITabObject = {
+                // saved with it, but not read back: a tab restored from a workspace is a new tab, with an id of its own
+                id: tab.id,
                 name: tab.name,
                 defaultTab: tab.defaultTab,
                 ws: undefined,
@@ -3006,7 +3010,7 @@ const App: React.FC<IAppProps> = (props:IAppProps) => {
                                     }}
                                 >
                                     {   tabs.current.map((tab:ITabObject, index) => {
-                                            return <Tab component='span' ref={(el) => tab.headerEl === el} key={index} label={formatTabName(tab)} value={index}
+                                            return <Tab component='span' ref={(el) => tab.headerEl === el} key={tab.id} label={formatTabName(tab)} value={index}
                                                 style={{ borderLeft: `6px solid ${getTabColor(tab)}`, borderTop: '1px solid #888888', borderRight: '1px solid #888888', boxSizing: 'border-box', backgroundColor: clusterColor(tab.channelObject?.clusterName ?? '', mode).tabBg }}
                                                 icon={
                                                     tab === selectedTab.current ? 
@@ -3060,7 +3064,8 @@ const App: React.FC<IAppProps> = (props:IAppProps) => {
                                     co.enterFullscreen = () => setFullscreenTab(tabForFullscreen)
                                     co.exitFullscreen = () => setFullscreenTab(undefined)
                                 }
-                                const content = <TabContent key={selectedTab.current?.name} channel={selectedTab.current?.channel} channelObject={co} />
+                                // by its id, not its name: two tabs with the same name must not share the content's state
+                                const content = <TabContent key={selectedTab.current?.id} channel={selectedTab.current?.channel} channelObject={co} />
                                 const assignedId = themeAssignments[selectedTab.current?.channel.channelId ?? '']
                                 // read themeScriptsVersion so this IIFE re-runs each time a theme script finishes loading
                                 const assignedThemeFactory = assignedId && themeScriptsVersion >= 0 ? window.__kwirth_themes__?.[assignedId] : undefined

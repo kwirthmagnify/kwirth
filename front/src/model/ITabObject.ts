@@ -2,6 +2,12 @@ import { EInstanceConfigView } from "@kwirthmagnify/kwirth-common"
 import { IChannel, IChannelObject } from "../channels/IChannel"
 
 interface ITabObject {
+    /*
+        What tells an open tab apart from the others, given when it is created and gone when it is closed. The name is
+        only its label: two tabs may have the same one (opened twice from the home page), and with the name as the key
+        React took them for the same tab and the second one showed the first one's state.
+    */
+    id: string
     name: string
     ws: WebSocket|undefined
     keepAliveRef: NodeJS.Timer|undefined
