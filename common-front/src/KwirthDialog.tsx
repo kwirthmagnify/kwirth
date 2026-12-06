@@ -11,7 +11,6 @@ import { DialogTitleHelp } from './DialogTitleHelp'
       - SAVE: Save / Cancel. Save is enabled only when something changed (`dirty`) and is off while `saveDisabled`.
         While dirty the title carries the 'unsaved changes' mark. Cancel with nothing changed closes; with changes
         the actions turn into "Discard your changes?" → Discard (closes without saving) / Keep editing.
-        (Excubitor's Home settings is the reference this was copied from.)
 
     The actions bar: the dialog's own extra buttons (`actions`) on the left, then the error (`error`, fixed next to
     the buttons, never lost under the content's scroll), then the buttons on the right. While asking to discard,
