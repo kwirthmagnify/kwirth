@@ -1,4 +1,5 @@
 .creds.json
 test-results/
+test-results-*/
 playwright-report/
 node_modules/
