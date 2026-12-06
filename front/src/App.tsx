@@ -1752,12 +1752,9 @@ const App: React.FC<IAppProps> = (props:IAppProps) => {
             let cluster = clusters.find(c => c.name === tab!.channelObject!.clusterName)
             if (!cluster) return
 
-            if (selectedTab.current && selectedTab.current.channel) {
-                if (selectedTab.current.channel.socketDisconnected(selectedTab.current.channelObject)) setChannelMessageAction({action : EChannelRefreshAction.REFRESH})
-            }
-            else {
-                console.log('Unsuppported channel on disconnect:', tab.channel.channelId)
-            }
+            // the tab whose socket dropped, not the one shown: a tab in the background must learn of its own drop,
+            // and the one shown must not be told of a drop that is not its own (same as the non-reconnectable branch)
+            tab.channel.socketDisconnected(tab.channelObject)
             setChannelMessageAction({action : EChannelRefreshAction.REFRESH})
 
             if (tab.reconnectRef) clearInterval(tab.reconnectRef)   // never stack retry loops
