@@ -55,10 +55,12 @@ export class SmtpSender implements ISender {
         const subject = message.subject ?? config.subject ?? '(no subject)'
         const level = message.level ?? 'info'
         // An HTML rendition of the message, if it brings one, is the mail itself, with the plain body as its text
-        // part (multipart/alternative). Without one, the body as it always went.
+        // part (multipart/alternative).
+        // Without one, PLAIN TEXT (0.1.16). It used to be the body wrapped in a monospace `<pre>`, which mail
+        // clients paint as a boxed block of code — and without escaping, so a '<' in the body broke the mail.
         const rendered = message.alternatives?.find(a => a.mime === ESenderMime.HTML)?.content
         if (rendered) await transporter.sendMail({ from: config.from, to, subject, html: rendered, text: message.body })
-        else await transporter.sendMail({ from: config.from, to, subject, html: `<pre style="font-family:monospace">[${level.toUpperCase()}] ${message.body}</pre>` })
+        else await transporter.sendMail({ from: config.from, to, subject, text: `[${level.toUpperCase()}] ${message.body}` })
     }
 
     getConfigSchema(): ISenderFieldDef[] {

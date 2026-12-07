@@ -49,11 +49,13 @@ export class EmailSender implements ISender {
         const level = message.level ?? 'info'
         const levelTag = `[${level.toUpperCase()}] `
         // An HTML rendition of the message, if it brings one, is the mail itself, with the plain body as its text
-        // part. Without one, the body as it always went.
+        // part.
+        // Without one, PLAIN TEXT (0.1.17). It used to be the body wrapped in a monospace `<pre>`, which mail
+        // clients paint as a boxed block of code — and without escaping, so a '<' in the body broke the mail.
         const rendered = message.alternatives?.find(a => a.mime === ESenderMime.HTML)?.content
         const { error } = rendered
             ? await client.emails.send({ from, to, subject, html: rendered, text: message.body })
-            : await client.emails.send({ from, to, subject, html: `<pre style="font-family:monospace">${levelTag}${message.body}</pre>` })
+            : await client.emails.send({ from, to, subject, text: `${levelTag}${message.body}` })
         if (error) throw new Error(`EmailSender: Resend error — ${error.message}`)
     }
 
