@@ -40,6 +40,11 @@ hash of it — on the operator Deployment as the annotation `kwirth.io/trivy-man
 says `with a different configuration` when the installed one differs. An operator installed by `0.4.4` or
 earlier, or by hand, carries no revision and is offered the upgrade once.
 
+**Installed with Helm.** When the operator Deployment belongs to a Helm release (`meta.helm.sh/release-name`),
+the provider does not touch it: no UPGRADE in the dialog, `/install` answers 409, and the status says
+`managed by Helm release '<name>' — upgrade it with helm`. Applying this manifest over a release changes its
+values under Helm's feet, and the next `helm upgrade` fights it back. REMOVE still works.
+
 After installing, upgrading or removing from the gear, the provider sends the new Trivy version to every
 channel already subscribed (since `0.4.4`; before, they kept the old one until the back restarted). A
 change made outside Kwirth — `helm`, `kubectl` — is not seen until the back restarts: the configmap is

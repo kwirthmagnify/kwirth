@@ -13,6 +13,8 @@ const ALL_PLURALS = [TRIVY_API_VULN_PLURAL, TRIVY_API_AUDIT_PLURAL, TRIVY_API_SB
 const TRIVY_NS = 'trivy-system'
 const TRIVY_CONFIGMAP = 'trivy-operator-trivy-config'
 const TRIVY_OPERATOR_DEPLOY = 'trivy-operator'
+// What Helm stamps on every object of a release: on the operator Deployment, it says the install is Helm's.
+const HELM_RELEASE_ANNOTATION = 'meta.helm.sh/release-name'
 /*
     The operator version this provider installs — the one in the name of the manifest imported above.
     🔴 Bump BOTH together: the dialog compares this with what runs in the cluster to offer the upgrade.
@@ -141,16 +143,22 @@ export class TrivyProvider implements IProvider {
                     const installedVersion = this.parseImageTag(dep?.spec?.template?.spec?.containers?.[0]?.image)
                     const installedRevision: string | undefined = dep?.metadata?.annotations?.[MANIFEST_REVISION_ANNOTATION]
                     const trivyVersion: string | undefined = cm.data['trivy.tag']
+                    /*  Installed by Helm: its release owns these resources. Applying our manifest over them (QA 2026-12-07, on DEV)
+                        changed trivy.command and the limits under Helm's feet, and the next `helm upgrade` fights it back. The
+                        dialog does not offer UPGRADE then, and says how to do it. */
+                    const helmRelease: string | undefined = dep?.metadata?.annotations?.[HELM_RELEASE_ANNOTATION]
                     // Same operator, another manifest: say so, it is why the dialog offers UPGRADE with nothing newer to show.
-                    const configDiffers = installedVersion === TRIVY_OPERATOR_BUNDLED_VERSION && installedRevision !== bundledRevision
+                    const configDiffers = !helmRelease && installedVersion === TRIVY_OPERATOR_BUNDLED_VERSION && installedRevision !== bundledRevision
+                    const how = helmRelease ? ` · managed by Helm release '${helmRelease}' — upgrade it with helm` : configDiffers ? ' with a different configuration' : ''
                     status = {
                         installed: true,
-                        detail: `Installed [${cm.data['trivy.command']}] — operator ${installedVersion ?? 'unknown'}, Trivy ${trivyVersion ?? 'unknown'} · this provider installs ${TRIVY_OPERATOR_BUNDLED_VERSION}${configDiffers ? ' with a different configuration' : ''}`,
+                        detail: `Installed [${cm.data['trivy.command']}] — operator ${installedVersion ?? 'unknown'}, Trivy ${trivyVersion ?? 'unknown'} · this provider installs ${TRIVY_OPERATOR_BUNDLED_VERSION}${how}`,
                         installedVersion,
                         trivyVersion,
                         bundledVersion: TRIVY_OPERATOR_BUNDLED_VERSION,
                         ...(installedRevision ? { installedRevision } : {}),
-                        bundledRevision
+                        bundledRevision,
+                        ...(helmRelease ? { helmRelease } : {})
                     }
                 }
             }
@@ -163,6 +171,12 @@ export class TrivyProvider implements IProvider {
 
         this.configRouter.post('/install', async (_req: Request, res: Response) => {
             try {
+                // The dialog does not offer it over a Helm install (canUpgrade); the door does not take it either.
+                const helmRelease = (await this.readOperatorDeployment())?.metadata?.annotations?.[HELM_RELEASE_ANNOTATION]
+                if (helmRelease) {
+                    res.status(409).json({ ok: false, error: `Trivy Operator is managed by Helm release '${helmRelease}': upgrade it with helm` })
+                    return
+                }
                 await applyAllResources(this.operatorYaml(), this.clusterInfo)
                 this.log.info('Trivy Operator installed')
                 await this.broadcastTrivyMeta()

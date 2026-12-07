@@ -42,6 +42,13 @@ test('an installed operator of unknown version is offered it: re-applying repair
     assert.equal(canUpgrade(installed(undefined)), true)
 })
 
+test('🔴 a Helm install is never offered it: not by version, not by revision, not with an unknown version', () => {
+    const helm = (s: ITrivyOperatorStatus): ITrivyOperatorStatus => ({ ...s, helmRelease: 'trivy-operator' })
+    assert.equal(canUpgrade(helm(installed('0.30.1'))), false)
+    assert.equal(canUpgrade(helm(installed('0.36.1', null))), false)
+    assert.equal(canUpgrade(helm(installed(undefined))), false)
+})
+
 test('nothing installed, or no status read yet, is never an upgrade', () => {
     assert.equal(canUpgrade({ installed: false, detail: '', bundledVersion: '0.36.1', bundledRevision: REV }), false)
     assert.equal(canUpgrade(undefined), false)

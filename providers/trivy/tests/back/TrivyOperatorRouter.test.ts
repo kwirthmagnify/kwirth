@@ -207,6 +207,34 @@ test('🔴 the status reads the installed revision back, and says when the confi
     assert.match((await status()).detail, /with a different configuration/)
 })
 
+test('🔴 an operator installed by Helm: the status names its release, says to upgrade with helm, and does not claim a config difference', async () => {
+    // QA 2026-12-07: DEV's operator was a Helm release, and UPGRADE changed its trivy.command and limits under Helm's feet.
+    const { clusterInfo } = fakeCluster()
+    clusterInfo.appsApi.readNamespacedDeployment = async () => ({ metadata: { annotations: { 'meta.helm.sh/release-name': 'trivy-operator' } }, spec: { template: { spec: { containers: [{ image: 'mirror.gcr.io/aquasec/trivy-operator:0.36.1' }] } } } })
+    const provider: any = new TrivyProvider(clusterInfo, {})
+    const s = (await call(provider, 'get', '/status', `Bearer ${key('admin::::')}`)).body as ITrivyOperatorStatus
+    assert.equal(s.helmRelease, 'trivy-operator')
+    assert.match(s.detail, /managed by Helm release 'trivy-operator' — upgrade it with helm/)
+    assert.doesNotMatch(s.detail, /different configuration/)
+})
+
+test('🔴 /install refuses to apply over a Helm release — the door, not only the dialog', async () => {
+    const { clusterInfo } = fakeCluster()
+    let applied = false
+    clusterInfo.objectsApi = { patch: async () => { applied = true; return {} } }
+    clusterInfo.appsApi.readNamespacedDeployment = async () => ({ metadata: { annotations: { 'meta.helm.sh/release-name': 'trivy-operator' } } })
+    const provider: any = new TrivyProvider(clusterInfo, {})
+    const res = await call(provider, 'post', '/install', `Bearer ${key('admin::::')}`)
+    assert.equal(res.code, 409)
+    assert.equal(applied, false, 'something was applied over the Helm release')
+})
+
+test('a status without Helm carries no helmRelease key', async () => {
+    const provider: any = new TrivyProvider(fakeCluster().clusterInfo, {})
+    const s = (await call(provider, 'get', '/status', `Bearer ${key('admin::::')}`)).body as ITrivyOperatorStatus
+    assert.ok(!('helmRelease' in s))
+})
+
 test('with admin and no operator in the cluster, the status says so instead of failing', async () => {
     // The configMap missing IS how 'not installed' looks: answering 500 would turn the normal case into
     // an error and leave the dialog unable to say why there is nothing to show.

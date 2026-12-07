@@ -68,6 +68,8 @@ export interface ITrivyOperatorStatus {
     bundledVersion: string      // operator version this provider installs
     installedRevision?: string  // the manifest revision stamped on the installed operator Deployment (annotation kwirth.io/trivy-manifest-revision); absent = not installed by this provider ≥0.4.5
     bundledRevision: string     // the revision of the manifest this provider applies: short sha256 of the embedded YAML
+    helmRelease?: string        // meta.helm.sh/release-name of the operator Deployment; present = installed by Helm:
+                                // UPGRADE is never offered (neither by version nor by revision) — it would fight Helm over its resources
 }
 
 /** Meta event: delivers the Trivy installation info on subscribing. */

@@ -14,8 +14,12 @@ import { ITrivyOperatorStatus } from '../TrivyTypes'
     0.36.1 unchanged): its revision, stamped on the Deployment, differs from the one this provider applies. An install
     without a revision (by this provider ≤0.4.4, or by hand) is offered it once; after applying it carries one.
 */
+/*  An operator installed by HELM is never offered it, by version or by revision: the release owns those resources, and
+    applying our manifest over them is a fight with the next `helm upgrade` (QA 2026-12-07: DEV's Helm install had its
+    trivy.command and limits changed by the button). It is upgraded with helm; the status says so. */
 export const canUpgrade = (status: ITrivyOperatorStatus | undefined): boolean => {
     if (!status?.installed) return false
+    if (status.helmRelease) return false
     if (!status.installedVersion) return true
     if (versionGreaterThan(status.bundledVersion, status.installedVersion)) return true
     return status.installedVersion === status.bundledVersion && status.installedRevision !== status.bundledRevision
