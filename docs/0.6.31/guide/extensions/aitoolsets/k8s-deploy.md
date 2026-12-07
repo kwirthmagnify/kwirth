@@ -4,7 +4,7 @@
 > **Package:** `kwirth-aitoolset-k8s-deploy`, from a private marketplace<br>
 > **Tools:** 13<br>
 > **Needs from the host:** cluster access (`K8S`)<br>
-> **Settings:** yes — *Protected namespaces*, *Only patch and delete what this toolset created*
+> **Settings:** yes — *Protected namespaces*, *Only patch and delete what this toolset created*, *Objects managed by GitOps or IaC*
 
 ## What it does
 
@@ -179,22 +179,35 @@ A switch for **every tool that changes or deletes**: `patch_resource`, `rollback
   *"Ingress kwirth/ingress-kwirth was not created by this toolset, and its settings only allow patching and
   deleting what it created"*. The agent can change and delete what it created, and nothing else.
 - **Off:** they touch any object outside the protected namespaces. The answer **says** when the object was not
-  created by this toolset, and when it is managed from a source (see below).
+  created by this toolset.
 
 ### Objects managed by infrastructure as code
 
-When **Terraform, Helm, Argo CD, Flux or Fleet** manage an object, a change made only in the cluster does not last:
-the next `terraform apply`, `helm upgrade` or reconciliation puts back what their source says. So the answer of
-every change and deletion says **who manages it** — Terraform and Helm are recognised even without a label, by the
-field manager Kubernetes records for whoever wrote the object — and, when the cluster knows it (Argo CD's
-Application, Flux's Kustomization or HelmRelease and their GitRepository, Fleet's GitRepo), **the repository, path,
-branch and values files it comes from** (`source`).
+When **Argo CD, Flux, Fleet, Helm or Terraform** manage an object —or it is an add-on that **k3s or RKE2** put back
+as they ship it—, a change made only in the cluster does not last: the next reconciliation, `helm upgrade` or
+`terraform apply` puts back what their source says. So, on the real write, every tool that changes or deletes an
+existing object looks at **who manages it** — by the labels and annotations those tools leave, and Terraform and
+Helm also by the field manager Kubernetes records for whoever wrote the object — and, when the cluster knows it
+(Argo CD's Application, Flux's Kustomization or HelmRelease and their GitRepository, Fleet's GitRepo), **the
+repository, path, branch and values files it comes from**.
 
-The answer **warns** that a change made only in the cluster is an **emergency fix**, which the next apply or
-reconciliation undoes, and tells the agent the right order: **propose the change in the source** (a pull request,
-with [Source Repos Ops](source-repos-ops)), and change the cluster only as an emergency fix — and even then, propose
-the change in the source too, or the next apply undoes it. This is also **where a change gets reviewed**: an object
-whose changes must be reviewed before they are applied belongs in IaC or GitOps, where the review is the PR/MR.
+The setting **Objects managed by GitOps or IaC** decides what happens then. It is decided by the toolset, never by
+the agent:
+
+| Value | The change to a managed object… |
+|---|---|
+| **Propose a PR only** *(default)* | is **not made** in the cluster —a delete deletes nothing, not even the Services `delete_deployment` would take along—. The answer says so and carries the change (`managedChange`) |
+| **Change the cluster and propose a PR** | is made, and the answer carries the change too, so that it reaches the source and the next reconciliation does not undo it |
+
+`managedChange` is the object, its source and each field that changes with its value before and after (a delete:
+the whole object), for the agent to pass, as it is, to [Source Repos Ops](source-repos-ops)' `propose_change`. It
+carries the values —they are what goes to the source—, except for a Secret, whose change carries only the paths.
+An object that **Helm installed by hand** (no GitOps tool reconciling it) is changed with either value, and the
+answer says that the next `helm upgrade` undoes it unless the release's values change too. A change that touches
+nothing the source declares (the change history, the revision) is made as always.
+
+This is also **where a change gets reviewed**: an object whose changes must be reviewed before they are applied
+belongs in IaC or GitOps, where the review is the PR/MR.
 
 Creating is not affected: the tools that create make new objects, which carry the label.
 
