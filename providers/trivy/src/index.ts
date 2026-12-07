@@ -4,6 +4,7 @@ import { IExtensionLogger, IProvider, IProviderSubscriber, createCrdInformer, IC
 import { accessKeyDeserialize } from '@kwirthmagnify/kwirth-common'
 // @ts-ignore the build gzips it into a base64 string: 131 KB of YAML cannot be read from disk at runtime
 import trivyOperatorYamlGz from './trivy-operator-0.36.1.yaml'
+import { MANIFEST_REVISION_ANNOTATION, manifestRevisionOf, stampManifestRevision } from './manifestRevision'
 import { ITrivyAsset, ITrivySubscriptionData, ITrivyProviderEvent, ITrivyMeta, ITrivyMetaEvent, ITrivyOperatorStatus, ETrivyEventKind, TRIVY_API_VERSION, TRIVY_API_GROUP, TRIVY_API_VULN_PLURAL, TRIVY_API_AUDIT_PLURAL, TRIVY_API_SBOM_PLURAL, TRIVY_API_EXPOSED_PLURAL, TRIVY_API_RBAC_PLURAL, TRIVY_API_CLUSTER_RBAC_PLURAL } from './TrivyTypes'
 
 const ALL_PLURALS = [TRIVY_API_VULN_PLURAL, TRIVY_API_AUDIT_PLURAL, TRIVY_API_SBOM_PLURAL, TRIVY_API_EXPOSED_PLURAL, TRIVY_API_RBAC_PLURAL, TRIVY_API_CLUSTER_RBAC_PLURAL]
@@ -131,24 +132,31 @@ export class TrivyProvider implements IProvider {
         */
         this.configRouter.get('/status', async (_req: Request, res: Response) => {
             let status: ITrivyOperatorStatus
+            const bundledRevision = this.bundledRevision()
             try {
                 const cm = await this.clusterInfo.coreApi?.readNamespacedConfigMap({ name: TRIVY_CONFIGMAP, namespace: TRIVY_NS })
-                if (!cm?.data) status = { installed: false, detail: `No Trivy config map in namespace '${TRIVY_NS}'`, bundledVersion: TRIVY_OPERATOR_BUNDLED_VERSION }
+                if (!cm?.data) status = { installed: false, detail: `No Trivy config map in namespace '${TRIVY_NS}'`, bundledVersion: TRIVY_OPERATOR_BUNDLED_VERSION, bundledRevision }
                 else {
-                    const installedVersion = await this.readOperatorVersion()
+                    const dep = await this.readOperatorDeployment()
+                    const installedVersion = this.parseImageTag(dep?.spec?.template?.spec?.containers?.[0]?.image)
+                    const installedRevision: string | undefined = dep?.metadata?.annotations?.[MANIFEST_REVISION_ANNOTATION]
                     const trivyVersion: string | undefined = cm.data['trivy.tag']
+                    // Same operator, another manifest: say so, it is why the dialog offers UPGRADE with nothing newer to show.
+                    const configDiffers = installedVersion === TRIVY_OPERATOR_BUNDLED_VERSION && installedRevision !== bundledRevision
                     status = {
                         installed: true,
-                        detail: `Installed [${cm.data['trivy.command']}] — operator ${installedVersion ?? 'unknown'}, Trivy ${trivyVersion ?? 'unknown'} · this provider installs ${TRIVY_OPERATOR_BUNDLED_VERSION}`,
+                        detail: `Installed [${cm.data['trivy.command']}] — operator ${installedVersion ?? 'unknown'}, Trivy ${trivyVersion ?? 'unknown'} · this provider installs ${TRIVY_OPERATOR_BUNDLED_VERSION}${configDiffers ? ' with a different configuration' : ''}`,
                         installedVersion,
                         trivyVersion,
-                        bundledVersion: TRIVY_OPERATOR_BUNDLED_VERSION
+                        bundledVersion: TRIVY_OPERATOR_BUNDLED_VERSION,
+                        ...(installedRevision ? { installedRevision } : {}),
+                        bundledRevision
                     }
                 }
             }
             catch {
                 // Not an error: the configMap missing is exactly how 'not installed' looks
-                status = { installed: false, detail: `Not installed (no Trivy configMap in '${TRIVY_NS}')`, bundledVersion: TRIVY_OPERATOR_BUNDLED_VERSION }
+                status = { installed: false, detail: `Not installed (no Trivy configMap in '${TRIVY_NS}')`, bundledVersion: TRIVY_OPERATOR_BUNDLED_VERSION, bundledRevision }
             }
             res.status(200).json(status)
         })
@@ -181,7 +189,11 @@ export class TrivyProvider implements IProvider {
     }
 
     /** Unpacked on use and not at import time: 131 KB of YAML that most runs never need. */
-    private operatorYaml = (): string => zlib.gunzipSync(Buffer.from(trivyOperatorYamlGz as unknown as string, 'base64')).toString('utf-8')
+    /** The embedded manifest as it is in the bundle (with the revision placeholder): what the revision is the hash of. */
+    private rawOperatorYaml = (): string => zlib.gunzipSync(Buffer.from(trivyOperatorYamlGz as unknown as string, 'base64')).toString('utf-8')
+    /** The manifest as it is applied: the operator Deployment stamped with the revision (see manifestRevision.ts). */
+    private operatorYaml = (): string => stampManifestRevision(this.rawOperatorYaml())
+    private bundledRevision = (): string => manifestRevisionOf(this.rawOperatorYaml())
 
     addSubscriber = async (c: IProviderSubscriber, data: ITrivySubscriptionData) => {
         /*
@@ -375,17 +387,20 @@ export class TrivyProvider implements IProvider {
         return meta
     }
 
-    /** The operator's version as RUNNING in the cluster: its deployment's image tag. */
-    private readOperatorVersion = async (): Promise<string | undefined> => {
+    /** The operator Deployment as it is in the cluster; undefined (said in the log) when it cannot be read. */
+    private readOperatorDeployment = async () => {
         try {
-            const dep = await this.clusterInfo.appsApi.readNamespacedDeployment({ name: TRIVY_OPERATOR_DEPLOY, namespace: TRIVY_NS })
-            return this.parseImageTag(dep.spec?.template?.spec?.containers?.[0]?.image)
+            return await this.clusterInfo.appsApi.readNamespacedDeployment({ name: TRIVY_OPERATOR_DEPLOY, namespace: TRIVY_NS })
         }
         catch (err) {
             this.log.warning(`Could not read the trivy-operator deployment: ${err instanceof Error ? err.message : err}`)
             return undefined
         }
     }
+
+    /** The operator's version as RUNNING in the cluster: its deployment's image tag. */
+    private readOperatorVersion = async (): Promise<string | undefined> =>
+        this.parseImageTag((await this.readOperatorDeployment())?.spec?.template?.spec?.containers?.[0]?.image)
 
     private parseImageTag = (image: string | undefined): string | undefined => {
         if (!image) return undefined

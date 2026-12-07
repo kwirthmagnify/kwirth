@@ -66,6 +66,8 @@ export interface ITrivyOperatorStatus {
     installedVersion?: string   // operator running in the cluster (image tag of the trivy-operator deployment)
     trivyVersion?: string       // trivy.tag of the configmap
     bundledVersion: string      // operator version this provider installs
+    installedRevision?: string  // the manifest revision stamped on the installed operator Deployment (annotation kwirth.io/trivy-manifest-revision); absent = not installed by this provider ≥0.4.5
+    bundledRevision: string     // the revision of the manifest this provider applies: short sha256 of the embedded YAML
 }
 
 /** Meta event: delivers the Trivy installation info on subscribing. */

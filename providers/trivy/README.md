@@ -23,8 +23,9 @@ and its RBAC across the whole cluster, and removing takes them away.
 ⚠️ The matching channel is `plugin/trivy` **0.3.0 or later** — the one that no longer carries the button.
 
 **What it installs**: Trivy Operator **0.36.1**, which runs Trivy **0.76.1** — upstream's static manifest
-with four local changes: scan jobs run as user 0, at most 5 scan jobs at a time, `trivy.command:
-filesystem` and `trivy.ignoreUnfixed: true`. Up to `0.4.2` it installed operator 0.30.1 with Trivy 0.69.3.
+with five local changes: scan jobs run as user 0, at most 5 scan jobs at a time, `trivy.command:
+filesystem`, `trivy.ignoreUnfixed: true` and, since `0.4.5`, a scan job memory limit of **2Gi** (upstream's
+500M got big images OOMKilled). Up to `0.4.2` it installed operator 0.30.1 with Trivy 0.69.3.
 
 **Upgrading.** The status shows the operator and Trivy versions actually running in the cluster next to
 the one this provider installs. When the running operator is older (or its version cannot be read), the
@@ -32,6 +33,12 @@ INSTALL button becomes **UPGRADE**: it applies the newer manifest over the insta
 apply), so the CRDs and every report already written stay where they are. Never upgrade by removing and
 installing again — REMOVE deletes the CRDs, and the reports with them. An operator newer than the bundled
 one is left alone: the button would be a downgrade.
+
+Since `0.4.5` UPGRADE is also offered when the operator version is the same but the **manifest** is not (a
+change of configuration, like the 2Gi above). The provider stamps the revision of its manifest — a short
+hash of it — on the operator Deployment as the annotation `kwirth.io/trivy-manifest-revision`, and the status
+says `with a different configuration` when the installed one differs. An operator installed by `0.4.4` or
+earlier, or by hand, carries no revision and is offered the upgrade once.
 
 After installing, upgrading or removing from the gear, the provider sends the new Trivy version to every
 channel already subscribed (since `0.4.4`; before, they kept the old one until the back restarted). A

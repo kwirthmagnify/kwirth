@@ -169,6 +169,44 @@ test('🔴 the bundled manifest IS the version the status announces, with Trivy 
     assert.ok(yaml.includes('trivy.ignoreUnfixed: "true"'), 'ignoreUnfixed is not on')
 })
 
+test('🔴 0.4.5: the scan Jobs may use up to 2Gi — at 500M they were OOMKilled on big images (security-pro)', () => {
+    const provider: any = new TrivyProvider(fakeCluster().clusterInfo, {})
+    assert.ok(provider.operatorYaml().includes('trivy.resources.limits.memory: "2Gi"'))
+})
+
+test('🔴 the manifest is applied with its revision stamped on the operator Deployment, and that revision is the one the status announces', async () => {
+    const provider: any = new TrivyProvider(fakeCluster().clusterInfo, {})
+    const { bundledRevision } = (await call(provider, 'get', '/status', `Bearer ${key('admin::::')}`)).body as ITrivyOperatorStatus
+    assert.match(bundledRevision, /^[0-9a-f]{12}$/)
+    const yaml: string = provider.operatorYaml()
+    assert.ok(yaml.includes(`kwirth.io/trivy-manifest-revision: "${bundledRevision}"`), 'the Deployment does not carry the revision')
+    assert.ok(!yaml.includes('__KWIRTH_MANIFEST_REVISION__'), 'the placeholder reached the cluster')
+})
+
+test('🔴 the status reads the installed revision back, and says when the configuration differs with the same operator', async () => {
+    const { clusterInfo } = fakeCluster()
+    let annotations: Record<string, string> | undefined
+    clusterInfo.appsApi.readNamespacedDeployment = async () => ({ metadata: { annotations }, spec: { template: { spec: { containers: [{ image: 'mirror.gcr.io/aquasec/trivy-operator:0.36.1' }] } } } })
+    const provider: any = new TrivyProvider(clusterInfo, {})
+    const status = async (): Promise<ITrivyOperatorStatus> => (await call(provider, 'get', '/status', `Bearer ${key('admin::::')}`)).body as ITrivyOperatorStatus
+
+    // installed by the provider ≤0.4.4: no revision → it differs
+    let s = await status()
+    assert.equal(s.installedRevision, undefined)
+    assert.ok(!('installedRevision' in s), 'an absent revision travels as a key with undefined')
+    assert.match(s.detail, /with a different configuration/)
+
+    // applied by this provider: the same revision → nothing differs
+    annotations = { 'kwirth.io/trivy-manifest-revision': s.bundledRevision }
+    s = await status()
+    assert.equal(s.installedRevision, s.bundledRevision)
+    assert.doesNotMatch(s.detail, /different configuration/)
+
+    // applied by another version of the provider
+    annotations = { 'kwirth.io/trivy-manifest-revision': '000000000000' }
+    assert.match((await status()).detail, /with a different configuration/)
+})
+
 test('with admin and no operator in the cluster, the status says so instead of failing', async () => {
     // The configMap missing IS how 'not installed' looks: answering 500 would turn the normal case into
     // an error and leave the dialog unable to say why there is nothing to show.

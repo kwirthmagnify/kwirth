@@ -3070,7 +3070,7 @@ data:
   trivy.resources.requests.cpu: "100m"
   trivy.resources.requests.memory: "100M"
   trivy.resources.limits.cpu: "500m"
-  trivy.resources.limits.memory: "500M"
+  trivy.resources.limits.memory: "2Gi"
 ---
 # Source: trivy-operator/templates/secrets/operator.yaml
 apiVersion: v1
@@ -3104,6 +3104,8 @@ kind: Deployment
 metadata:
   name: trivy-operator
   namespace: trivy-system
+  annotations:
+    kwirth.io/trivy-manifest-revision: "__KWIRTH_MANIFEST_REVISION__"
   labels:
     app.kubernetes.io/name: trivy-operator
     app.kubernetes.io/instance: trivy-operator
