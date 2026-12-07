@@ -101,7 +101,8 @@ const TrivyOperatorDialog: React.FC<IProviderConfigDialogProps> = (props: IProvi
                         color: 'text.secondary'
                     }}>
                         Installing deploys the operator, its CRDs and its RBAC across the cluster; upgrading applies
-                        the newer ones over them and keeps the reports; removing takes them away, and the reports with them.
+                        this provider's version and configuration over them and keeps the reports; removing takes them
+                        away, and the reports with them.
                     </Typography>
                 </Stack>
             </DialogContent>
