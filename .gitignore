@@ -99,8 +99,7 @@ kwirth-bundled.json
 /providers/agent-metrics/
 /senders/datadog/
 /senders/graylog/
-/common-cloud/
-/common-metrics/
+/iria-artifacts/
 
 # DCEs de pago: COMODIN a proposito, igual que la familia SUSE. Los DCE publicos (nettools, three, xyflow,
 # file-manager, sample) estan listados uno a uno como EXCEPCION mas abajo, de modo que un DCE nuevo nace
