@@ -7,7 +7,6 @@ import { ProviderManager } from './ProviderManager'
 import { SenderManager } from './SenderManager'
 import { WebhookManager } from './WebhookManager'
 import { AiToolsetManager } from './AiToolsetManager'
-import { DceManager } from './DceManager'
 import { IdpManager } from './IdpManager'
 import { RouterManager } from './RouterManager'
 import { LoginManager } from './LoginManager'
@@ -48,7 +47,6 @@ export interface IExtensionRefSources {
     senderManager: SenderManager
     webhookManager: WebhookManager
     aiToolsetManager: AiToolsetManager
-    dceManager: DceManager
     idpManager: IdpManager
     routerManager: RouterManager
     loginManager: LoginManager
@@ -139,11 +137,12 @@ export const buildExtensionRefs = async (src: IExtensionRefSources): Promise<IEx
         añadir(EExtensionType.AITOOLSET, meta as IMetaLike, toolsetCoreConfig(src.aiToolsetManager, meta.id))
     }
 
-    // DCEs: listed, with nothing to export. A DCE has no configuration in V1 (plan: plans/completed/dce/PRD.md,
-    // D3); it is listed all the same, because everything installed is listed.
-    for (const meta of await src.dceManager.listInstalled()) {
-        añadir(EExtensionType.DCE, meta as IMetaLike)
-    }
+    /*
+        DCEs are NOT listed: a DCE has no configuration (plan: plans/completed/dce/PRD.md, D3), so it can never
+        travel. Listing them showed a group in Kwirth export/import that could never be ticked, each one saying
+        "not running here" of something that was running. The day a DCE has configuration, it is listed here
+        with its exportConfig/importConfig.
+    */
 
     return refs
 }

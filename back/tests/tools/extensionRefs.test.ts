@@ -16,7 +16,6 @@ const sources = (): IExtensionRefSources => ({
     senderManager: none,
     webhookManager: none,
     aiToolsetManager: none,
-    dceManager: none,
     idpManager: { listConnectors: () => [] },
     routerManager: {
         listInstalled: async () => [{ id: 'gw', displayName: 'Gateway', version: '1.0.0' }],

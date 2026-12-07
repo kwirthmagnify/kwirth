@@ -2151,7 +2151,7 @@ const setUpRoutes = async (ri:IRunningInstance, expressApp:Application) : Promis
             riRouter.use(`/core/packs`, packApi.router)
             recordRoute(`${envRootPath}/core/packs`, ERouteOwnerKind.CORE, 'packs', packApi.router)
         }
-        if (pluginManager && providerManager && senderManager && webhookManager && aiToolsetManager && dceManager && idpManager) {
+        if (pluginManager && providerManager && senderManager && webhookManager && aiToolsetManager && idpManager) {
             /*
                 Configuration portability. The core gathers its own and asks whoever can answer; what each
                 extension considers its configuration is its own business, and it travels opaque.
@@ -2164,7 +2164,6 @@ const setUpRoutes = async (ri:IRunningInstance, expressApp:Application) : Promis
                     senderManager: senderManager!,
                     webhookManager: webhookManager!,
                     aiToolsetManager: aiToolsetManager!,
-                    dceManager: dceManager!,
                     idpManager: idpManager!,
                     routerManager: routerManager!,
                     loginManager: loginManager!,
