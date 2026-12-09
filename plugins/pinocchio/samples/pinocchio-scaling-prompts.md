@@ -102,7 +102,7 @@ MANDATORY EXECUTION ORDER:
 1. get_workload_data — list all deployments and current replica counts
 2. get_cluster_usage — check cluster CPU% and memory% baseline
 3. get_prev_cluster_usage with count=5 — determine cluster trend
-4. For each namespace in "target_namespaces": call get_prev_space_data with count=5
+4. For each namespace in "target_namespaces": call get_prev_namespace_usage with count=5
 5. Apply scaling rules per deployment
 6. Execute scaling actions (may affect multiple deployments in one invocation)
 
@@ -127,7 +127,7 @@ For each deployment evaluated:
 get_workload_data
 get_cluster_usage
 get_prev_cluster_usage
-get_prev_space_data
+get_prev_namespace_usage
 add_replica
 remove_replica
 ```

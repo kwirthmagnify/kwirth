@@ -81,9 +81,9 @@ test('el toolset declara lo que necesita y sus siete tools', () => {
     assert.equal(toolset.id, 'k8s-inventory')
     assert.deepEqual(toolset.requires, [commonAi.ECapability.K8S])
     assert.equal(toolset.tools.length, 7)
-    // get_space_data went to k8s-describe on 2026-09-17: it describes ONE namespace, and that belongs to
-    // that package. If it shows up here again, somebody has undone the decision by accident.
-    assert.equal(toolset.tools.find(t => t.name === 'get_space_data'), undefined)
+    // get_namespace_data (then get_space_data) went to k8s-describe on 2026-09-17: it describes ONE namespace, and
+    // that belongs to that package. If it shows up here again, somebody has undone the decision by accident.
+    assert.equal(toolset.tools.find(t => t.name === 'get_namespace_data' || t.name === 'get_space_data'), undefined)
     // None of them writes: it is an inventory. If one stopped being READ, this test stops it.
     assert.deepEqual([...new Set(toolset.tools.map(t => t.effect))], [commonAi.EToolEffect.READ])
 })

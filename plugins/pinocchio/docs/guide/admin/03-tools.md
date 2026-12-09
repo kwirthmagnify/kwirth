@@ -37,7 +37,7 @@ envía al front al arrancar, así que el selector siempre muestra lo que el back
 | `get_cluster_data` | Nombre, sabor (AKS/EKS/GKE/k3s/k3d), vCPUs, memoria, nodos. |
 | `get_node_data` | Configuración de los nodos (nombre, IP). |
 | `get_workload_data` | Todos los workloads del clúster; filtrable por namespace. |
-| `get_space_data` | Todo lo que hay en un namespace. |
+| `get_namespace_data` | Todo lo que hay en un namespace. |
 | `list_services` / `get_service_yaml` | Services del clúster / manifiesto completo de uno. |
 | `list_ingresses` / `get_ingress_yaml` | Ingresses / manifiesto completo de uno. |
 | `get_pod_yaml` / `get_deployment_yaml` | Manifiesto completo de un Pod o Deployment. |
@@ -59,7 +59,7 @@ envía al front al arrancar, así que el selector siempre muestra lo que el back
 ### Lectura — uso de recursos
 
 `get_cluster_usage`, `get_node_usage`, `get_deployment_usage` y sus versiones históricas
-`get_prev_cluster_usage`, `get_prev_node_usage`, `get_prev_deployment_usage`, `get_prev_space_data`.
+`get_prev_cluster_usage`, `get_prev_node_usage`, `get_prev_deployment_usage`, `get_prev_namespace_usage`.
 
 Estas tools se alimentan del **buffer de métricas** del canal: las últimas 100 lecturas del provider
 `metrics`. Si acabas de abrir el canal, el histórico estará casi vacío.

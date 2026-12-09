@@ -66,7 +66,6 @@ const calls = [
     ['get_cluster_data', {}],
     ['get_node_data', {}],
     ['get_workload_data', { namespace: ns }],
-    ['get_space_data', { namespace: ns }],
     ['list_services', { namespace: '*' }],
     ['list_ingresses', { namespace: '*' }]
 ]
@@ -140,7 +139,7 @@ const agentTools = buildAgentTools(
     { activeToolsets: ['k8s-inventory', 'verify-shadow'], disabledTools: [] },
     context,
     {
-        authorize: (inv) => inv.toolName === 'get_space_data'
+        authorize: (inv) => inv.toolName === 'get_node_data'   // get_space_data (now get_namespace_data) left this package on 2026-09-17
             ? { allowed: false, reason: 'denegada a proposito para ver el gancho' }
             : { allowed: true },
         observe: (inv, outcome) => observado.push(`${inv.ref.padEnd(40)} ${(outcome.denied ? 'DENEGADA' : outcome.ok ? 'ok' : 'ERROR').padEnd(9)} ${outcome.ms}ms`)
@@ -148,10 +147,10 @@ const agentTools = buildAgentTools(
 )
 
 const viaAgente = await agentTools.list_namespaces.execute({}, {})
-const denegada = await agentTools.get_space_data.execute({ namespace: ns }, {})
+const denegada = await agentTools.get_node_data.execute({}, {})
 
 console.log(`\nlist_namespaces por el camino unico: ${viaAgente.namespaces?.length} namespaces`)
-console.log(`get_space_data: ${denegada.error}`)
+console.log(`get_node_data: ${denegada.error}`)
 console.log('observado:')
 for (const o of observado) console.log(`  ${o}`)
 

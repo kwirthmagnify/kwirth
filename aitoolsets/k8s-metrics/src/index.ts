@@ -203,7 +203,10 @@ const k8sMetrics: IAiToolset = {
             }
         }),
         defineTool({
-            name: 'get_prev_space_data',
+            // 0.1.1 · was get_prev_space_data (2026-12-09): it names its object whole, and it returns USAGE, like
+            // get_prev_cluster_usage / get_prev_node_usage / get_prev_deployment_usage — not the namespace's data
+            // (that is get_namespace_data, in K8s Describe).
+            name: 'get_prev_namespace_usage',
             description: 'Returns historical aggregated CPU and memory usage for all pods in a namespace over the last N metrics readings.',
             effect: EToolEffect.READ,
             sensitivity: EToolSensitivity.PUBLIC,
@@ -212,7 +215,7 @@ const k8sMetrics: IAiToolset = {
                 count: countArg
             }),
             execute: async ({ namespace, count = DEFAULT_COUNT }, host) => {
-                const samples = metrics(host, 'get_prev_space_data', { namespace, count })
+                const samples = metrics(host, 'get_prev_namespace_usage', { namespace, count })
                 if (samples.length === 0) return NO_METRICS
                 // By namespace no cluster is needed: each sample's podRef already carries it.
                 return samples.slice(-count).map(sample => ({ namespace, ...sumPods(sample, ns => ns === namespace) }))

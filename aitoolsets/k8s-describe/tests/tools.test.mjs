@@ -62,8 +62,10 @@ test('declara sus doce tools, todas de lectura', () => {
     assert.equal(toolset.id, 'k8s-describe')
     assert.deepEqual(toolset.requires, [commonAi.ECapability.K8S])
     assert.equal(toolset.tools.length, 12)
-    // get_space_data came over from k8s-inventory on 2026-09-17: describing a namespace belongs to this package.
-    assert.ok(toolset.tools.find(t => t.name === 'get_space_data'))
+    // get_namespace_data came over from k8s-inventory on 2026-09-17: describing a namespace belongs to this package.
+    assert.ok(toolset.tools.find(t => t.name === 'get_namespace_data'))
+    // 0.2.2 · it was get_space_data, and a model asked for a get_workspace_data that does not exist: the old name is gone.
+    assert.equal(toolset.tools.find(t => t.name === 'get_space_data'), undefined)
     assert.deepEqual([...new Set(toolset.tools.map(t => t.effect))], [commonAi.EToolEffect.READ])
 })
 
@@ -336,7 +338,7 @@ test('toda invocacion deja traza con sus argumentos', async () => {
     assert.deepEqual(traced[0], { tool: 'describe_controller', args: { namespace: 'prod', kind: 'DaemonSet', name: 'agent' } })
 })
 
-// ── get_space_data (arrived from k8s-inventory) ──────────────────────────────────────────────────────
+// ── get_namespace_data (arrived from k8s-inventory) ──────────────────────────────────────────────────────
 
 test('describir un namespace sobrevive a que falten quotas y limitranges', async () => {
     // It is usually missing RBAC for THOSE resources. Their absence must not hide the rest of the namespace.
@@ -348,7 +350,7 @@ test('describir un namespace sobrevive a que falten quotas y limitranges', async
     host.k8s.appsApi.listNamespacedDeployment = async () => ({ items: [] })
     host.k8s.coreApi.listNamespacedService = async () => ({ items: [] })
 
-    const res = await tool('get_space_data').execute({ namespace: 'kube-system' }, host)
+    const res = await tool('get_namespace_data').execute({ namespace: 'kube-system' }, host)
 
     assert.equal(res.error, undefined)
     assert.deepEqual(res.resourceQuotas, [])

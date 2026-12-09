@@ -155,7 +155,9 @@ test('por namespace se suman TODOS los pods, sin preguntar al cluster', async ()
     // Were it to try resolving a deployment, this would blow up: there is no usable appsApi here.
     host.k8s.appsApi.readNamespacedDeployment = async () => { throw new Error('no deberia llamarse') }
 
-    const [r] = await tool('get_prev_space_data').execute({ namespace: 'prod', count: 1 }, host)
+    // 0.1.1 · named get_prev_namespace_usage (it was get_prev_space_data: its object whole, and usage like its siblings)
+    const [r] = await tool('get_prev_namespace_usage').execute({ namespace: 'prod', count: 1 }, host)
+    assert.equal(toolset.tools.find(t => t.name === 'get_prev_space_data'), undefined, 'the old name is gone')
 
     assert.equal(r.podCount, 2)
     assert.equal(r.cpuMillicores, 150)

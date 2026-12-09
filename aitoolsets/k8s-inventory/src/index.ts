@@ -10,7 +10,7 @@ import { ECapability, EToolEffect, EToolSensitivity } from '@kwirthmagnify/kwirt
     `sensitivity` are well conceived: they ask the host for nothing, they read nothing and they do not
     tell a harmless `read` from a dangerous one. These eight do.
 
-    ⚠️ `get_space_data` was here until 2026-09-17 and moved to `k8s-describe`: it describes ONE namespace,
+    ⚠️ `get_namespace_data` (then `get_space_data`) was here until 2026-09-17 and moved to `k8s-describe`: it describes ONE namespace,
     and that is what that package does, not this one. Here the answer is "what is there", there it is
     "what is wrong with this".
 

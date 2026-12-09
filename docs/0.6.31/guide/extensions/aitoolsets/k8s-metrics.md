@@ -23,7 +23,7 @@ tools are what let the model say *three times its usual* instead of *high*.
 | `get_prev_cluster_usage` | read | public | Returns historical overall cluster usage over the last N metrics readings (CPU%, memory%, network Mbps). |
 | `get_prev_node_usage` | read | public | Returns historical CPU and memory usage for one or all nodes over the last N metrics readings. |
 | `get_prev_deployment_usage` | read | public | Returns historical aggregated CPU and memory usage for a deployment over the last N metrics readings. |
-| `get_prev_space_data` | read | public | Returns historical aggregated CPU and memory usage for all pods in a namespace over the last N metrics readings. |
+| `get_prev_namespace_usage` | read | public | Returns historical aggregated CPU and memory usage for all pods in a namespace over the last N metrics readings. |
 
 ## When to grant it
 
@@ -37,6 +37,8 @@ toolset is a bot being asked to explain a number it cannot see.
 - The `get_prev_*` tools take *N readings*, not minutes. How much wall-clock time that covers depends on the
   provider's sampling interval — which is a cluster-wide setting.
 - All seven are `read` and `public`: resource usage reveals nothing that the cluster dashboard does not.
+- Up to version 0.1.0, `get_prev_namespace_usage` was called `get_prev_space_data`. A bot, agent or prompt that
+  names the tool by its old name must use `get_prev_namespace_usage` from 0.1.1 on.
 
 ---
 

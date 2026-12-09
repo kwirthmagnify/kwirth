@@ -22,7 +22,7 @@ list; its describe output names the exit code, the failing probe, the image that
 | `describe_service` | read | public | Diagnostic summary of a Service (equivalent to kubectl describe service): type, clusterIP, ports, selector, sessionAffinity, external/loadBalancer, AND its live Endpoints — the pod IPs currently backing it (ready vs not-ready). Best tool to see WHY traffic is not reaching pods (empty/not-ready endpoints = selector mismatch or unready pods). |
 | `describe_ingress` | read | public | Diagnostic summary of an Ingress (equivalent to kubectl describe ingress): ingressClass, the routing rules (host → path → backend service:port), the default backend, TLS (hosts + secret), and the load-balancer address assigned by the controller. Use to see how external traffic is routed to services. |
 | `describe_controller` | read | public | Diagnostic summary of a workload controller (equivalent to kubectl describe deployment/statefulset/daemonset/replicaset): replica counts (desired/ready/available/updated), rollout strategy, conditions (Available/Progressing + reason — why it is not fully rolled out), selector, and its pod template (image, resources, probes). Parametrised by kind, so one call covers any controller type. |
-| `get_space_data` | read | public | Describes a Kubernetes namespace (equivalent to kubectl describe namespace plus a rollup): its status and labels, ResourceQuota usage (used vs hard) and LimitRange defaults, plus the resources in it — pods (with restart count), deployments, services and configmap names. |
+| `get_namespace_data` | read | public | Describes a Kubernetes namespace (equivalent to kubectl describe namespace plus a rollup): its status and labels, ResourceQuota usage (used vs hard) and LimitRange defaults, plus the resources in it — pods (with restart count), deployments, services and configmap names. |
 | `get_rollout_history` | read | internal | Returns the rollout history (revisions) of a Deployment via its ReplicaSets: per revision the image(s), replicas and pod-template summary (env with inline VALUES and their configMap/secret source, resources, command). Use to see WHAT CHANGED recently — a new image tag, a changed inline env value, a resource/command change — that may have broken the pods. Compare the newest revision against the previous one. NOTE: a change to a ConfigMap/Secret VALUE does NOT create a revision — use get_workload_config_refs for that. |
 | `get_pod_yaml` | read | internal | Returns the full Kubernetes Pod manifest (equivalent to kubectl get pod -o yaml): complete spec (env, volumes, resources, probes) and status. Use for deeper misconfiguration analysis after describe_pod. |
 | `get_deployment_yaml` | read | internal | Returns the full Kubernetes Deployment manifest (equivalent to kubectl get deployment -o yaml): the pod template (image, env, resources, probes) and strategy. Use to check if a pod problem comes from the owning workload spec. |
@@ -41,8 +41,10 @@ can list but not describe will keep telling you that something is wrong without 
 - The `*_yaml` tools and the rollout history are **`internal`**: a full manifest carries environment
   variables, image references, node selectors and internal hostnames. Nothing secret by definition, but not
   something to hand around either.
-- `get_space_data` lived in *Inventory* until it moved here — describing one namespace is "what is wrong with
+- `get_namespace_data` lived in *Inventory* until it moved here — describing one namespace is "what is wrong with
   this", not "what there is".
+- Up to version 0.2.1 it was called `get_space_data`. A bot, agent or prompt that names the tool by its old name
+  must use `get_namespace_data` from 0.2.2 on.
 
 ---
 

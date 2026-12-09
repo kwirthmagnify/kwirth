@@ -11,10 +11,14 @@ import { ECapability, EToolEffect, EToolSensitivity } from '@kwirthmagnify/kwirt
     Own copies of 12 of the 43; the ones in `common-ai` stay FROZEN until the plugins are wired up (see
     the plan, "When the 43 get deleted").
 
-    ⚠️ `get_space_data` was born in `k8s-inventory` and moved here (2026-09-17, the user caught it): it
+    ⚠️ `get_namespace_data` was born in `k8s-inventory` and moved here (2026-09-17, the user caught it): it
     describes ONE namespace, which is exactly what this package does. The clue that it was in the wrong
     place was that its pair, `get_namespace_yaml`, already lived here: the same object, split across two
     packages.
+
+    ⚠️ 0.2.2 · it was called `get_space_data` (2026-12-09, the user caught it): "space" is not a Kubernetes
+    object, and a model offered 68 tools asked for a `get_workspace_data` that does not exist. A tool names
+    its object whole, like its siblings (`get_cluster_data`, `get_node_data`, `get_workload_data`).
 
     ⚠️ About sensitivity, which here is not uniform: a complete pod or controller manifest brings the
     `env` with their VALUES in the clear, and that is where people put passwords without realising. That
@@ -255,13 +259,13 @@ const k8sDescribe: IAiToolset = {
             }
         }),
         defineTool({
-            name: 'get_space_data',
+            name: 'get_namespace_data',
             description: 'Describes a Kubernetes namespace (equivalent to kubectl describe namespace plus a rollup): its status and labels, ResourceQuota usage (used vs hard) and LimitRange defaults, plus the resources in it — pods (with restart count), deployments, services and configmap names.',
             effect: EToolEffect.READ,
             sensitivity: EToolSensitivity.PUBLIC,
             inputSchema: z.object({ namespace: z.string().describe('Name of the namespace to retrieve data for') }),
             execute: async ({ namespace }, host) => {
-                const c = k8s(host, 'get_space_data', { namespace })
+                const c = k8s(host, 'get_namespace_data', { namespace })
                 try {
                     // ns/quota/limits are best-effort: missing RBAC for one must not hide the rest.
                     const [ns, p, d, s, cm, rq, lr] = await Promise.all([
