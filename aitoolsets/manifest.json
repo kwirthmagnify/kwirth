@@ -49,6 +49,21 @@
     "id": "k8s-describe",
     "name": "@kwirthmagnify/kwirth-aitoolset-k8s-describe",
     "displayName": "K8s Describe",
+    "version": "0.2.2",
+    "tags": [
+      "operations",
+      "kubernetes",
+      "ai"
+    ],
+    "description": "Diagnostic detail of a single object: describe and full manifests for pods, controllers, services, ingresses and namespaces; the source code each rollout revision ran",
+    "url": "https://registry.npmjs.org/@kwirthmagnify/kwirth-aitoolset-k8s-describe/-/kwirth-aitoolset-k8s-describe-0.2.2.tgz",
+    "website": "https://kwirthmagnify.dev"
+  },
+  {
+    "extensionType": "aitoolset",
+    "id": "k8s-describe",
+    "name": "@kwirthmagnify/kwirth-aitoolset-k8s-describe",
+    "displayName": "K8s Describe",
     "version": "0.2.1",
     "tags": [
       "operations",
@@ -118,6 +133,22 @@
     ],
     "description": "The configuration a workload actually consumes: ConfigMap data, Secret keys (values never returned) and TLS certificate details",
     "url": "https://registry.npmjs.org/@kwirthmagnify/kwirth-aitoolset-k8s-secrets/-/kwirth-aitoolset-k8s-secrets-0.1.0.tgz",
+    "website": "https://kwirthmagnify.dev"
+  },
+  {
+    "extensionType": "aitoolset",
+    "id": "k8s-metrics",
+    "name": "@kwirthmagnify/kwirth-aitoolset-k8s-metrics",
+    "displayName": "K8s Metrics",
+    "version": "0.1.1",
+    "tags": [
+      "observability",
+      "metrics",
+      "ai",
+      "kubernetes"
+    ],
+    "description": "Resource usage of the cluster, its nodes, a deployment or a namespace, now and over the recent readings",
+    "url": "https://registry.npmjs.org/@kwirthmagnify/kwirth-aitoolset-k8s-metrics/-/kwirth-aitoolset-k8s-metrics-0.1.1.tgz",
     "website": "https://kwirthmagnify.dev"
   },
   {
