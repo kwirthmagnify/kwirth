@@ -15,14 +15,16 @@ export interface IChannelAppBarProps {
     channelObject: IChannelObject    // isFullscreen, clusterName and clusterUrl come from it
     icon: React.ReactNode            // the extension's icon
     name: string                     // the extension's display name: 'Asteroids'
+    menu?: React.ReactNode           // optional (0.5.95): the menu's button (a hamburger), first of all, before the icon
     children?: React.ReactNode       // optional: something of the extension's own, between the name and the URL
 }
 
-const ChannelAppBar: React.FC<IChannelAppBarProps> = ({ channelObject, icon, name, children }) => {
+const ChannelAppBar: React.FC<IChannelAppBarProps> = ({ channelObject, icon, name, menu, children }) => {
     if (channelObject.isFullscreen !== true) return null
     return (
         <AppBar position='sticky' color='default' elevation={1} sx={{ zIndex: 1300 }} data-testid='channel-app-bar'>
             <Toolbar sx={{ gap: 1.5 }}>
+                {menu ? <Box sx={{ display: 'flex', alignItems: 'center', ml: -1 }}>{menu}</Box> : null}
                 <Box sx={{ display: 'flex', alignItems: 'center' }}>{icon}</Box>
                 <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1 }}>
                     <Typography variant='h6' sx={{ fontWeight: 700 }}>{name}</Typography>

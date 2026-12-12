@@ -213,7 +213,7 @@ export type { IKwirthDialogProps } from './KwirthDialog'
 export { MenuNotification } from './MenuNotification'
 export { ChannelNotStarted } from './ChannelNotStarted'
 export type { IChannelNotStartedProps } from './ChannelNotStarted'
-// the bar of a channel in full screen: icon, name, cluster and its URL (0.5.94)
+// the bar of a channel in full screen: menu, icon, name, cluster and its URL (0.5.94; menu 0.5.95)
 export { ChannelAppBar } from './ChannelAppBar'
 export type { IChannelAppBarProps } from './ChannelAppBar'
 export { JsonBlock } from './JsonBlock'
