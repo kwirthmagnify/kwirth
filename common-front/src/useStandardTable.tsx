@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react'
+import { SxProps, Theme } from '@mui/material'
 import { SortableHeaderCell } from './SortableHeaderCell'
 import { filterRows } from './TableToolbar'
 
@@ -15,10 +16,14 @@ export const compareTableValues = (va: unknown, vb: unknown): number => {
     return String(va).localeCompare(String(vb), undefined, { numeric: true })
 }
 
-// What useStandardTable gives back: the rows to draw, the header cell of a column, and the filter of the TableToolbar.
+/*
+    What useStandardTable gives back: the rows to draw, the header cell of a column, and the filter of the TableToolbar.
+    `header`'s `help` and `sx` go as they are to SortableHeaderCell: the help icon after the label, and the cell's
+    style (0.5.98).
+*/
 export interface IStandardTable<T, C> {
     shown: T[]
-    header: (column: C, label: string, align?: 'left' | 'right') => JSX.Element
+    header: (column: C, label: string, align?: 'left' | 'right', help?: React.ReactNode, sx?: SxProps<Theme>) => JSX.Element
     filter: string
     setFilter: (filter: string) => void
 }
@@ -83,8 +88,8 @@ export function useStandardTable<T, C extends PropertyKey>(
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [rows, filter, sort, dir])
 
-    const header = (column: C, label: string, align?: 'left' | 'right') => (
-        <SortableHeaderCell label={label} active={sort === column} direction={dir} align={align} testId={`${testIdPrefix}-col-${String(column)}`}
+    const header = (column: C, label: string, align?: 'left' | 'right', help?: React.ReactNode, sx?: SxProps<Theme>) => (
+        <SortableHeaderCell label={label} active={sort === column} direction={dir} align={align} testId={`${testIdPrefix}-col-${String(column)}`} help={help} sx={sx}
             onSort={() => { if (sort === column) setDir(dir === 'asc' ? 'desc' : 'asc'); else { setSort(column); setDir('asc') } }}
             width={widths[column]} onResize={w => setWidths({ ...widths, [column]: w })} />
     )
