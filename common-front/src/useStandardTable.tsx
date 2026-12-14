@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import React, { useState } from 'react'
 import { SxProps, Theme } from '@mui/material'
 import { SortableHeaderCell } from './SortableHeaderCell'
 import { filterRows } from './TableToolbar'
@@ -77,16 +77,17 @@ export function useStandardTable<T, C extends PropertyKey>(
     const [dir, setDir] = useState<'asc' | 'desc'>(initialDir)
     const [widths, setWidths] = useState<Partial<Record<C, number>>>(initialWidths)
 
-    const shown = useMemo(() => {
-        // without sortValue the columns are the row's own fields (the first signature): the field is the value
-        const valueOf = (r: T): unknown => sortValue ? sortValue(r, sort) : (r as unknown as Record<C, unknown>)[sort]
-        return [...filterRows(rows, filter, texts)].sort((a, b) => {
-            const cmp = compareTableValues(valueOf(a), valueOf(b))
-            return dir === 'asc' ? cmp : -cmp
-        })
-    // texts and sortValue are pure functions of the row: the rows, the filter and the sort are what change the result
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [rows, filter, sort, dir])
+    /*
+        Sorted on every render, never memoized (0.5.99): what a column shows (a user's name, a ping, a label) may come
+        from other data than the row, and a memo on the rows would keep an old order when only that data changes.
+        A table of a console is a few hundred rows: sorting them costs nothing.
+    */
+    // without sortValue the columns are the row's own fields (the first signature): the field is the value
+    const valueOf = (r: T): unknown => sortValue ? sortValue(r, sort) : (r as unknown as Record<C, unknown>)[sort]
+    const shown = [...filterRows(rows, filter, texts)].sort((a, b) => {
+        const cmp = compareTableValues(valueOf(a), valueOf(b))
+        return dir === 'asc' ? cmp : -cmp
+    })
 
     const header = (column: C, label: string, align?: 'left' | 'right', help?: React.ReactNode, sx?: SxProps<Theme>) => (
         <SortableHeaderCell label={label} active={sort === column} direction={dir} align={align} testId={`${testIdPrefix}-col-${String(column)}`} help={help} sx={sx}
