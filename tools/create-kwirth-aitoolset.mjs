@@ -225,6 +225,10 @@ write('.gitignore', `node_modules/
 dist/
 build/
 *.js.map
+
+# Test artifacts
+tests/.out/
+coverage/
 `)
 
 // ─── build.mjs ─────────────────────────────────────────────────────────────
