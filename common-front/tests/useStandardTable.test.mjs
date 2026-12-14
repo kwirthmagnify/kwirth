@@ -37,8 +37,19 @@ test('compareTableValues: the rest as text, accents in their place', () => {
     assert.ok(compareTableValues('ácaro', 'avena') < 0)
     assert.equal(compareTableValues('x', 'x'), 0)
     assert.ok(compareTableValues('2026-12-13', '2026-12-14') < 0)
-    // a number and a text compare as texts
-    assert.ok(compareTableValues(10, '9') < 0)
+    // any case: 'alpha' before 'Zeta', not after it as a plain < would put it
+    assert.ok(compareTableValues('alpha', 'Zeta') < 0)
+})
+
+test('compareTableValues: texts in natural order, the numbers inside them as numbers (0.5.97)', () => {
+    assert.ok(compareTableValues('pod-9', 'pod-10') < 0)
+    assert.ok(compareTableValues('pod-10', 'pod-9') > 0)
+    assert.ok(compareTableValues('v1.2', 'v1.10') < 0)
+    // a number and a text compare as texts, naturally
+    assert.ok(compareTableValues(9, '10') < 0)
+    assert.ok(compareTableValues(10, '9') > 0)
+    const names = ['web-10', 'web-2', 'web-1', 'api-3']
+    assert.deepEqual([...names].sort(compareTableValues), ['api-3', 'web-1', 'web-2', 'web-10'])
 })
 
 test('compareTableValues: sorting with it puts the absent values first and the rest in order', () => {

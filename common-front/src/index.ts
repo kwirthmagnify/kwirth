@@ -223,8 +223,10 @@ export type { ISortableHeaderCellProps } from './SortableHeaderCell'
 // the line above a table: title, row count and text filter (0.5.81)
 export { TableToolbar, TABLE_TOOLBAR_HEIGHT, filterRows, rowCountLabel } from './TableToolbar'
 export type { ITableToolbarProps } from './TableToolbar'
-// the state of a standard table: text filter, sort by any column and the widths the user drags (0.5.96)
+// the state of a standard table: text filter, sort by any column and the widths the user drags (0.5.96; columns of
+// their own and natural order 0.5.97)
 export { useStandardTable, compareTableValues } from './useStandardTable'
+export type { IStandardTable } from './useStandardTable'
 // a Select whose list starts with a text filter, optionally taking what was typed as a value (0.5.84)
 export { FilterableSelect, filterSelectOptions } from './FilterableSelect'
 export type { IFilterableSelectOption, IFilterableSelectProps } from './FilterableSelect'
