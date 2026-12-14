@@ -1,4 +1,4 @@
-import { ILlm, ILlmModel, ILlmProvider, ILlmTestResult, ECapability, EToolEffect, EToolSensitivity, EUsagePeriod, EUsageUnit, IAiToolInfo, IAiToolsetInfo, IToolsetConfig, IToolsetGrant, IUsageAmounts, IUsageLimits, IUsageWindows, TAiToolsetConfig, parseToolRef, toolRef } from './index'
+import { ILlm, ILlmModel, ILlmProvider, ILlmTestResult, ECapability, EToolEffect, EToolSensitivity, EUsagePeriod, EUsageUnit, IAiToolInfo, IAiToolsetInfo, IToolKind, IToolEffect, IToolObjectRef, IToolsetConfig, IToolsetGrant, IUsageAmounts, IUsageLimits, IUsageWindows, TAiToolsetConfig, parseToolRef, toolRef } from './index'
 // TYPES ONLY: the compiler erases them, so common-ai does not drag the Kubernetes client (~6.6 MB) into
 // any bundle. That is why @kubernetes/client-node is an optional peer and not a dependency.
 import type { AppsV1Api, CoreV1Api, CustomObjectsApi, Exec, NetworkingV1Api, V1Status } from '@kubernetes/client-node'
@@ -1046,6 +1046,20 @@ export interface IToolHost {
 export interface IAiTool extends IAiToolInfo {
     inputSchema: z.ZodTypeAny
     execute: (args: Record<string, unknown>, host: IToolHost) => Promise<unknown>
+    /*
+        0.5.99 · the final objects a call is about (validated 2026-12-12): a pod for describe_pod, the namespace — not
+        what it holds — for get_namespace_data, each node for get_node_data. The code of a bot reads them whole
+        (read_objects) and adds them to what the tool returned. Absent: nothing is added (events, logs, metrics).
+    */
+    objectsOf?: (args: Record<string, unknown>, output: unknown) => IToolObjectRef[]
+    /*
+        0.6.0 · what a WRITE would do, without writing (validated 2026-12-14): the same computation as execute, up to
+        the point where it would apply it — no confirmToken, nothing written (the API server's or a provider's own dry
+        run writes nothing, and may be what computes it). It gets the args as the schema parsed them (defaults applied).
+        undefined = it cannot be told (the object could not be read, the tool cannot compute it): then the product asks
+        before running it. [] = nothing would change (it is already so, or execute would refuse it).
+    */
+    effectOf?: (args: Record<string, unknown>, host: IToolHost) => Promise<IToolEffect[] | undefined>
 }
 
 /** An executable toolset: its descriptor (IAiToolsetInfo) with the real tools inside. */
@@ -1069,8 +1083,13 @@ export const defineTool = <S extends z.ZodTypeAny>(definition: {
     description: string
     effect: EToolEffect
     sensitivity: EToolSensitivity
+    kinds?: IToolKind[]   // 0.5.98
+    deletes?: IToolKind[] // 0.5.99
+    codeOnly?: boolean    // 0.5.99
     inputSchema: S
     execute: (args: z.infer<S>, host: IToolHost) => Promise<unknown>
+    objectsOf?: (args: z.infer<S>, output: unknown) => IToolObjectRef[]   // 0.5.99
+    effectOf?: (args: z.infer<S>, host: IToolHost) => Promise<IToolEffect[] | undefined>   // 0.6.0
 }): IAiTool => definition as unknown as IAiTool
 
 const toolsetRegistry = new Map<string, IAiToolset>()
@@ -1191,7 +1210,7 @@ export const listToolsetInfos = (): IAiToolsetInfo[] =>
         requires: t.requires,
         ...(t.providers ? { providers: t.providers } : {}),
         ...(t.configSchema ? { configSchema: t.configSchema } : {}),
-        tools: t.tools.map(x => ({ name: x.name, description: x.description, effect: x.effect, sensitivity: x.sensitivity }))
+        tools: t.tools.map(x => ({ name: x.name, description: x.description, effect: x.effect, sensitivity: x.sensitivity, ...(x.codeOnly ? { codeOnly: true } : {}) }))
     }))
 
 // The core's limits on an exec (plans/toolset-exec, R4): the toolset cannot go past them
@@ -1507,8 +1526,38 @@ export const buildAgentTools = (
      * that is what stops it from serving itself a toolset it was never granted.
      */
     requesterId?: string
-): ToolSet => {
-    const { effective } = resolveTools(config, requesterId)
+): ToolSet => toolSetOf(resolveTools(config, requesterId).effective.filter(e => !e.tool.codeOnly), context, hooks)
+
+/**
+ * 0.5.99 · the tools only the code of a bot runs (`codeOnly`), with the same grant, precedence and hooks as
+ * buildAgentTools. Never handed to a model: a bot calls them with what its code already resolved.
+ */
+export const buildCodeTools = (config: IToolsetConfig, context: IToolContext, hooks: IAgentToolHooks = {}, requesterId?: string): ToolSet =>
+    toolSetOf(resolveTools(config, requesterId).effective.filter(e => e.tool.codeOnly === true), context, hooks)
+
+/**
+ * 0.6.0 · what a write would do, without writing (IAiTool.effectOf), with the same grant, precedence and host as
+ * buildAgentTools. undefined: the tool is not there for this requester, it does not declare effectOf, or it could
+ * not tell — the product then asks before running it.
+ */
+export const buildToolEffects = (config: IToolsetConfig, context: IToolContext, requesterId?: string) => {
+    const effective = new Map(resolveTools(config, requesterId).effective.map(e => [e.name, e]))
+    return async (toolName: string, args: Record<string, unknown>): Promise<IToolEffect[] | undefined> => {
+        const e = effective.get(toolName)
+        if (!e?.tool.effectOf) return undefined
+        // the args as execute gets them: parsed by the tool's schema, its defaults applied. Args it refuses run nothing
+        const parsed = e.tool.inputSchema.safeParse(args)
+        if (!parsed.success) return []
+        const toolset = getToolset(e.toolsetId)
+        const host = buildToolHost(toolset?.requires ?? [], context, toolset?.providers, getToolsetConfig(e.toolsetId))
+        const effectOf = e.tool.effectOf
+        const asParsed = parsed.data as Record<string, unknown>
+        try { return await runWithToolContext(context, () => effectOf(asParsed, host)) }
+        catch { return undefined }
+    }
+}
+
+const toolSetOf = (effective: IEffectiveTool[], context: IToolContext, hooks: IAgentToolHooks): ToolSet => {
     const entries = effective.map(e => {
         const invocationOf = (args: Record<string, unknown>): IToolInvocation =>
             ({ ref: e.ref, toolsetId: e.toolsetId, toolName: e.name, args })

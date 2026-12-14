@@ -211,12 +211,96 @@ export const parseToolRef = (ref: string): { toolsetId: string, toolName: string
     return { toolsetId: ref.slice(0, i), toolName: ref.slice(i + 1) }
 }
 
+/*
+    0.5.98 · where a Kubernetes kind lives (validated 2026-12-12): in a namespace (Deployment, ConfigMap…) or in the
+    cluster (Namespace, Node…). A fact of the kind, declared by the toolset that knows it: a bot that knows it does not
+    ask for the namespace of a Namespace.
+*/
+export enum EK8sScope {
+    NAMESPACED = 'namespaced',
+    CLUSTER = 'cluster'
+}
+
+/** 0.5.98 · a Kubernetes kind a tool reads or writes (which of the two: the tool's `effect`). */
+export interface IToolKind {
+    kind: string        // as Kubernetes names it: Deployment, ReplicaSet, Namespace…
+    scope: EK8sScope
+}
+
+/** 0.5.98 · a tool's `kinds`, short: `kinds: namespacedKinds('Deployment', 'Service')`. */
+export const namespacedKinds = (...kinds: string[]): IToolKind[] => kinds.map(kind => ({ kind, scope: EK8sScope.NAMESPACED }))
+export const clusterKinds = (...kinds: string[]): IToolKind[] => kinds.map(kind => ({ kind, scope: EK8sScope.CLUSTER }))
+
 /** A tool, without what it takes to run it. This is what travels to the front end. */
 export interface IAiToolInfo {
     name: string
     description: string
     effect: EToolEffect
     sensitivity: EToolSensitivity
+    /*
+        0.5.98 · the Kubernetes kinds it reads or writes (validated 2026-12-12). A bot told the kinds its tools handle
+        says it cannot handle the rest, instead of deducing them («dime los replicasets»: deduced from the pod names,
+        4 missing and one misspelled). Absent = the tool is not about Kubernetes objects (source code, a certificate).
+    */
+    kinds?: IToolKind[]
+    /*
+        0.5.99 · the kinds it DELETES (validated 2026-12-12), a part of its `kinds`. A bot that only knows which tools
+        write cannot say «no tool deletes Namespaces» before planning: it planned nothing and said a generic sentence.
+        Absent = it deletes nothing, or it is a tool of a toolset older than 0.5.99 (then nothing is known of it).
+    */
+    deletes?: IToolKind[]
+    /*
+        0.5.99 · run by the code of a bot, never offered to a model (validated 2026-12-12): buildAgentTools leaves it
+        out, buildCodeTools serves only these. A generic read (read_objects) misleads a model that has to choose its
+        kind, namespace and name; the code calls it with the object it already resolved.
+    */
+    codeOnly?: boolean
+}
+
+/** 0.5.99 · an object of the cluster a read tool is about: the code reads it whole and adds it to the tool's result. */
+export interface IToolObjectRef {
+    kind: string          // as the tool's kinds declare it: 'Pod', 'Node', 'Namespace'…
+    namespace?: string    // undefined for an object of the cluster (Node, Namespace)
+    name: string
+}
+
+/** 0.6.0 · What a write does to one object (validated 2026-12-14). */
+export enum EToolEffectAction {
+    CREATE = 'create',
+    CHANGE = 'change',
+    DELETE = 'delete'
+}
+
+/** 0.6.0 · One field of an object before and after a write. No `before`: the field did not exist. No `after`: it goes. */
+export interface IToolFieldChange {
+    path: string          // as in the object: 'spec.ports[name=https]', 'spec.replicas', 'spec.rules[host=shop.x].http.paths[path=/api]'
+    before?: unknown
+    after?: unknown
+}
+
+/*
+    0.6.0 · What a write would do to one object, computed by the tool against the object as it is now, without
+    writing (validated 2026-12-14). A product judges the EFFECT, not the tool: a port that goes, a path removed,
+    replicas to 0 are changes like any other, and each one is either asked for or not.
+*/
+export interface IToolEffect {
+    object: IToolObjectRef            // the object it creates, changes or deletes
+    action: EToolEffectAction
+    changes: IToolFieldChange[]       // CHANGE: each field that changes, removals included; CREATE: each field as `after`; DELETE: []
+    alsoAffected: IToolObjectRef[]    // what goes with it or stops working: a delete's pods, the Ingress that points at a Service it changes
+}
+
+/** 0.5.99 · an object read whole by the code (read_objects). */
+export interface IToolObjectRead {
+    ref: IToolObjectRef
+    object?: unknown                        // the manifest, without metadata.managedFields and the last-applied-configuration annotation
+    valuesOmitted?: Record<string, number>  // ConfigMap / Secret: data and binaryData removed; each key → its size in bytes
+    error?: string                          // not found, forbidden…: as the cluster said it
+}
+
+/** 0.5.99 · what read_objects returns. */
+export interface IToolObjectsRead {
+    objects: IToolObjectRead[]
 }
 
 /** A toolset, without what it takes to run its tools. This is what travels to the front end. */

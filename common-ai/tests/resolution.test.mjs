@@ -133,6 +133,17 @@ test('lo que se le ofrece al LLM lleva el nombre CORTO', () => {
     limpiar('ts1', 'ts2', 'ts3')
 })
 
+test('0.5.99 · a codeOnly tool is never offered to a model: buildAgentTools leaves it out, buildCodeTools serves only it', async () => {
+    registerToolset({ ...fakeToolset('code-ts'), tools: [fakeTool('list_x'), fakeTool('read_objects', { codeOnly: true, execute: async () => ({ objects: [] }) })] })
+    const config = { activeToolsets: ['code-ts'], disabledTools: [] }
+    assert.deepEqual(Object.keys(buildAgentTools(config, fakeContext())), ['list_x'])
+    const code = back.buildCodeTools(config, fakeContext())
+    assert.deepEqual(Object.keys(code), ['read_objects'])
+    assert.deepEqual(await code.read_objects.execute({}), { objects: [] })
+    assert.equal(back.listToolsetInfos().find(t => t.id === 'code-ts').tools.find(t => t.name === 'read_objects').codeOnly, true)
+    limpiar('code-ts')
+})
+
 test('el gancho de autorizacion puede negar, y entonces NO se ejecuta', async () => {
     let ejecutada = false
     registerToolset({
@@ -517,4 +528,42 @@ test('🔴 the agent path lends the toolset settings too, as invokeToolRef does'
     await tools.peek.execute({}, {})
     assert.deepEqual(visto, { region: 'eu' })
     limpiar('agent-cfg')
+})
+
+// ── 0.6.0 · buildToolEffects: what a write WOULD do, through the same grant, precedence and host ─────────────
+
+test('🔴 0.6.0 · buildToolEffects: effectOf gets the args as the schema parses them (defaults applied) and the host of its toolset', async () => {
+    const { z } = back
+    let seen
+    const effect = [{ object: { kind: 'Service', namespace: 'shop', name: 'web' }, action: iso.EToolEffectAction.CHANGE, changes: [{ path: 'spec.type', before: 'ClusterIP', after: 'NodePort' }], alsoAffected: [] }]
+    registerToolset({
+        ...fakeToolset('fx-ts'), requires: [ECapability.K8S],
+        tools: [
+            fakeTool('set_type', {
+                effect: EToolEffect.WRITE,
+                inputSchema: z.object({ name: z.string(), type: z.string().default('NodePort') }),
+                effectOf: async (args, host) => { seen = { args, k8s: host.k8s?.name }; return effect }
+            }),
+            fakeTool('no_effect', { effect: EToolEffect.WRITE }),
+            fakeTool('broken', { effect: EToolEffect.WRITE, inputSchema: z.object({}), effectOf: async () => { throw new Error('boom') } })
+        ]
+    })
+    const effects = back.buildToolEffects({ activeToolsets: ['fx-ts'], disabledTools: [] }, fakeContext())
+    assert.deepEqual(await effects('set_type', { name: 'web' }), effect)
+    assert.deepEqual(seen, { args: { name: 'web', type: 'NodePort' }, k8s: 'k3d-test' })
+    // args the schema refuses: execute would run nothing, so nothing changes
+    assert.deepEqual(await effects('set_type', { name: 7 }), [])
+    // it cannot be told: no effectOf, a tool that is not there, an effectOf that throws
+    assert.equal(await effects('no_effect', {}), undefined)
+    assert.equal(await effects('not_there', {}), undefined)
+    assert.equal(await effects('broken', {}), undefined)
+    limpiar('fx-ts')
+})
+
+test('0.6.0 · buildToolEffects: a tool turned off for the requester tells no effect', async () => {
+    const { z } = back
+    registerToolset({ ...fakeToolset('fx-off'), tools: [fakeTool('w', { effect: EToolEffect.WRITE, inputSchema: z.object({}), effectOf: async () => [] })] })
+    const effects = back.buildToolEffects({ activeToolsets: ['fx-off'], disabledTools: ['fx-off/w'] }, fakeContext())
+    assert.equal(await effects('w', {}), undefined)
+    limpiar('fx-off')
 })
