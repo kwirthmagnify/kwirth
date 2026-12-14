@@ -2,7 +2,7 @@
   "id": "k8s-metrics",
   "name": "@kwirthmagnify/kwirth-aitoolset-k8s-metrics",
   "publisher": "@kwirthmagnify",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "tags": [
     "observability",
     "metrics",
@@ -20,7 +20,7 @@
     "access": "public"
   },
   "dependencies": {
-    "@kwirthmagnify/kwirth-common-ai": "^0.5.81"
+    "@kwirthmagnify/kwirth-common-ai": "^0.5.98"
   },
   "devDependencies": {
     "@kubernetes/client-node": "^1.4.0",

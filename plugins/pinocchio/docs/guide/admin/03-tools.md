@@ -68,8 +68,9 @@ Estas tools se alimentan del **buffer de métricas** del canal: las últimas 100
 
 | Tool | Qué hace |
 |------|----------|
-| `add_replica` / `remove_replica` | Escala un Deployment arriba o abajo (mínimo 1 réplica). |
-| `restart_deployment` | Rollout-restart de un Deployment. |
+| `scale_workload` | Fija las réplicas de un Deployment o StatefulSet al número dado (mínimo 1). Si un autoscaler lo gestiona, lo rechaza. |
+| `set_autoscaling` | Fija el mínimo y el máximo de réplicas del HorizontalPodAutoscaler de un workload. |
+| `restart_workload` | Rollout-restart de un Deployment, StatefulSet o DaemonSet. |
 | `delete_pod` | Borra un pod; su controlador lo recrea. |
 | `add_node` / `remove_node` | Añade o quita un nodo del clúster (en k3d, vía `k3d node create/delete`). |
 | `start_node` / `stop_node` | Arranca o para un nodo. |

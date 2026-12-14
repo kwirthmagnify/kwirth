@@ -32,8 +32,18 @@ without this toolset can say *that* a pod crashed but never quote the line where
   chose to print, including a token somebody logged by mistake. The effect is harmless; the content may not be.
 - For a crashing pod it can read the **previous** container's logs — the ones that explain the crash, which the
   current container no longer has.
+- From 0.1.1, `get_pod_logs` of a pod that does not exist says why, instead of the Kubernetes client's
+  *"Unknown API Status Code!"*:
+  - the namespace does not exist;
+  - the name is a controller's: *"Pod shop/web does not exist: web is a Deployment. Its pods: web-7d9-a,
+    web-7d9-b"*, or, for a CronJob, that its pods belong to the Jobs it creates;
+  - or there is no such pod.
 - The events come from kwirth's own buffer (capability `EVENTS`), not from a fresh API call, so the model sees
   the same history the rest of kwirth sees.
+- From 0.1.1, `get_cluster_events` (filtered by namespace) and `get_object_events` of a namespace that does not
+  exist answer *"Namespace 'shop' does not exist"*, instead of *0 events*. And no events comes with a `note`: the
+  buffer holds only what kwirth observed since it started, so it does not say the object exists, nor that nothing
+  happened before.
 
 ---
 

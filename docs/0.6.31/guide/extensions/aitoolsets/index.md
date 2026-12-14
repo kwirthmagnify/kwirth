@@ -38,6 +38,18 @@ can be:
 - **`get_secret`**, despite the name, is only `internal`: it returns the **keys** and when they last changed.
   It never returns the values.
 
+A tool about Kubernetes objects also declares **which kinds it reads or writes** (`kinds`, optional), each with
+where it lives: in a namespace (`Deployment`, `ConfigMap`…) or in the cluster (`Namespace`, `Node`…).
+
+```ts
+kinds: namespacedKinds('Deployment', 'ReplicaSet'),   // or clusterKinds('Namespace')
+```
+
+An assistant built on the tools uses it in two ways. It knows the closed list of kinds it handles, so asked about
+any other (a ReplicationController, a custom resource) it says it cannot read it, instead of guessing it from
+the objects it can see. And it knows a `Namespace` or a `Node` has no namespace, so it does not ask for one. A
+tool that is not about Kubernetes objects (source code, a TLS certificate) declares no kinds.
+
 The toolset itself also declares **what it needs from the host** (`requires`): cluster access, metrics, events,
 source repositories. kwirth provisions only what is declared, so a toolset that only does arithmetic never
 receives a Kubernetes client.
@@ -408,9 +420,9 @@ Each one has its own page, with the full list of its tools and the effect and se
 | **[K8s Observability](k8s-observability)** (`k8s-observability`) | 3 | `K8S` + `EVENTS` | What happened and what the pod said: recent cluster events and container logs. |
 | **[K8s Metrics](k8s-metrics)** (`k8s-metrics`) | 7 | `K8S` + `METRICS` | How much it consumes, now and over the recent readings — cluster, node, deployment or namespace. |
 | **[K8s Config & Secrets](k8s-secrets)** (`k8s-secrets`) | 3 | `K8S` | The configuration a workload really consumes: ConfigMap data, Secret keys (never values) and TLS certificate details. |
-| **[K8s Ops](k8s-ops)** (`k8s-ops`) | 8 | `K8S` | 🔴 **The write operations**: scale, restart, delete a pod, manage nodes. Every tool here changes the cluster. |
-| **[K8s Deploy](k8s-deploy)** (`k8s-deploy`) | 13 | `K8S` | 🔴 **Creates, changes and deletes** namespaces, deployments, services, configmaps and ingresses, and rolls deployments back; each change in one call, validated first by the API server. Settings: protected namespaces, and whether it may patch and delete what it did not create. |
-| **[K8s Files](k8s-files)** (`k8s-files`) | 2 | `K8S` + 🔴 `EXEC` | Reads and writes text files inside the containers of a deployment, saying whether the change lasts (a PVC) or not (an emptyDir, the container's layer). Settings: protected namespaces. |
+| **[K8s Ops](k8s-ops)** (`k8s-ops`) | 17 | `K8S`, `REPOS` | 🔴 **The write operations**: scale, restart, delete a pod or Jobs, run a Job again or a CronJob now, suspend or reschedule a CronJob, an autoscaler's range, one container's image, variables, resources and probe timings, nodes. Every tool here changes the cluster. |
+| **[K8s Deploy](k8s-deploy)** (`k8s-deploy`) | 16 | `K8S`, `REPOS` | 🔴 **Creates, changes and deletes** deployments, services, configmaps and ingresses (namespaces: only created), by named operations, and rolls workloads back; each change in one call, validated first by the API server. Settings: protected namespaces, and whether it may patch and delete what it did not create. |
+| **[K8s Files](k8s-files)** (`k8s-files`) | 1 | `K8S` + 🔴 `EXEC` | Reads text files inside the containers of a deployment, saying where each path falls: persistent (a PVC), ephemeral (an emptyDir, the container's layer) or read-only. Settings: protected namespaces. |
 | **[Source Repos](source-repos)** (`source-repos`) | 5 | `REPOS` | Reads a source file from GitHub or GitLab at a given revision, to inspect the code actually running; compares two revisions, to say what went in with a deploy; and finds the code without guessing where it is — repository tree, text search and per-file history. |
 | **[Source Repos Ops](source-repos-ops)** (`source-repos-ops`) | 1 | `REPOS` | 🔴 **Proposes changes** to the files of a repository as a pull request (GitHub) or merge request (GitLab): a new branch, one commit and the PR/MR, in one call that answers with the diff; the PR/MR is the review. Never pushes to the base branch, never merges. Writes only with the repo's **write token**. |
 | **[Playground](playground)** (`playground`) | 2 | *(nothing)* | Two harmless toy tools (`times_two`, `father_of`). Install it to watch the machinery work end to end before writing your own. |

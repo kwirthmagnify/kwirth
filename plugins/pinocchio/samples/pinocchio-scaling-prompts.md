@@ -106,9 +106,9 @@ MANDATORY EXECUTION ORDER:
 5. Apply scaling rules per deployment
 6. Execute scaling actions (may affect multiple deployments in one invocation)
 
-SCALING RULES (per deployment):
-- add_replica if: namespace CPU trend is rising AND cluster CPU% > 60% AND replicas < 6
-- remove_replica if: namespace CPU% < 20% in all 5 readings AND cluster CPU% < 35% AND replicas > 1
+SCALING RULES (per deployment; scale_workload takes the replicas it must END with, current ± 1):
+- scale_workload to replicas + 1 if: namespace CPU trend is rising AND cluster CPU% > 60% AND replicas < 6
+- scale_workload to replicas - 1 if: namespace CPU% < 20% in all 5 readings AND cluster CPU% < 35% AND replicas > 1
 
 SAFETY RULES:
 - Never scale below 1 replica
@@ -118,7 +118,7 @@ SAFETY RULES:
 
 OUTPUT FORMAT:
 For each deployment evaluated:
-  [namespace/name] — current: X replicas | decision: SCALE UP/DOWN/HOLD | action: add_replica / remove_replica / none | reason: ...
+  [namespace/name] — current: X replicas | decision: SCALE UP/DOWN/HOLD | action: scale_workload to N / none | reason: ...
 ```
 
 ### Tools
@@ -128,8 +128,7 @@ get_workload_data
 get_cluster_usage
 get_prev_cluster_usage
 get_prev_namespace_usage
-add_replica
-remove_replica
+scale_workload
 ```
 
 ### Ejemplo de input

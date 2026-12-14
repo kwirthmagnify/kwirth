@@ -81,8 +81,8 @@ needed.
 
 When something is down and the object is managed by IaC, the right order is:
 
-1. **The emergency fix in the cluster**, with [K8s Deploy](k8s-deploy) (`set_image`, `patch_resource`…). K8s Deploy
-   says in its answer who manages the object, and where its source is when the cluster tells (an Argo CD
+1. **The emergency fix in the cluster**, with [K8s Ops](k8s-ops) or [K8s Deploy](k8s-deploy) (`set_container_image`,
+   `rollback_workload`…). The tool says in its answer who manages the object, and where its source is when the cluster tells (an Argo CD
    Application, a Flux Kustomization or HelmRelease, a Fleet GitRepo).
 2. **The PR/MR with the same change**, with this toolset. The bot passes what it did in `emergencyFix`, and the
    PR/MR body says it: *"Emergency fix already applied in the cluster: … until this is merged and applied, the next

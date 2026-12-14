@@ -1447,10 +1447,10 @@ const processChannelCommand = async (webSocket: WebSocket, instanceMessage: IIns
                     channel.processCommand(webSocket, instanceMessage, podNamespace, podName, containerName)
                 }
                 else {
-                    logInfo(ELogComponent.CORE, `Instance '${instanceMessage.instance}' and flow ${instanceMessage.flow} not found for command`)
-                    const redacted: any = { ...instanceMessage }
-                    if (redacted.accessKey) redacted.accessKey = `${redacted.accessKey.substring(0, 8)}...`
-                    logInfo(ELogComponent.CORE, redacted)
+                    // Only what identifies the message, never its content: a federation command can carry a whole
+                    // catalog (~1 MB), and every message a lost instance refuses would be dumped into the log.
+                    const { command, msgtype } = instanceMessage as IInstanceMessage & { command?: unknown, msgtype?: unknown }
+                    logInfo(ELogComponent.CORE, `Instance '${instanceMessage.instance}' and flow ${instanceMessage.flow} not found for command '${command ?? ''}' (channel ${instanceMessage.channel}, msgtype ${msgtype ?? ''}, ${JSON.stringify(instanceMessage).length} bytes)`)
                     sendInstanceConfigSignalMessage(webSocket, EInstanceMessageAction.COMMAND, EInstanceMessageFlow.RESPONSE, instanceMessage.channel, instanceMessage, `Instance '${instanceMessage.instance}' has not been found for command`, undefined, ESignalMessageReason.INSTANCE_UNKNOWN)
                 }
             }   

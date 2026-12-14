@@ -77,6 +77,22 @@ test('un ConfigMap si devuelve sus datos: es su razon de ser', async () => {
     assert.deepEqual(res.binaryDataKeys, [])
 })
 
+test('0.1.2 · con `key`, solo esa clave; una clave que no existe lo dice, con las que hay', async () => {
+    const { host, traced } = fakeHost()
+    host.k8s.coreApi.readNamespacedConfigMap = async () => ({ metadata: {}, data: { 'app.js': 'x'.repeat(1000), LOG_LEVEL: 'debug' } })
+    const one = await tool('get_configmap').execute({ namespace: 'prod', name: 'conf', key: 'LOG_LEVEL' }, host)
+    assert.deepEqual(one.data, { LOG_LEVEL: 'debug' })
+    const none = await tool('get_configmap').execute({ namespace: 'prod', name: 'conf', key: 'nope' }, host)
+    assert.deepEqual(none, { error: "ConfigMap 'prod/conf' has no key 'nope'. Its keys: app.js, LOG_LEVEL" })
+    assert.deepEqual(traced[0].args, { namespace: 'prod', name: 'conf', key: 'LOG_LEVEL' })
+})
+
+test('0.1.2 · objectsOf: el ConfigMap y el Secret de la llamada', () => {
+    assert.deepEqual(tool('get_configmap').objectsOf({ namespace: 'prod', name: 'conf' }, {}), [{ kind: 'ConfigMap', namespace: 'prod', name: 'conf' }])
+    assert.deepEqual(tool('get_secret').objectsOf({ namespace: 'prod', name: 'creds' }, {}), [{ kind: 'Secret', namespace: 'prod', name: 'creds' }])
+    assert.equal(tool('get_certificate_info').objectsOf, undefined)
+})
+
 test('de lo binario de un ConfigMap solo salen las claves', async () => {
     // A binary says nothing to the model and eats the context window.
     const { host } = fakeHost()

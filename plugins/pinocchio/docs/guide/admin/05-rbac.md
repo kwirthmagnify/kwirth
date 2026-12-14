@@ -50,8 +50,8 @@ botón **Export** que descarga todos los providers **con las claves en claro**.
 
 Este es el punto que más atención merece.
 
-El catálogo de tools incluye acciones que **modifican el clúster**: `add_replica`, `remove_replica`,
-`restart_deployment`, `delete_pod`, `add_node`, `remove_node`, `start_node`, `stop_node`. Pinocchio **no
+El catálogo de tools incluye acciones que **modifican el clúster**: `scale_workload`, `set_autoscaling`,
+`restart_workload`, `delete_pod`, `add_node`, `remove_node`, `start_node`, `stop_node`, entre otras. Pinocchio **no
 filtra las tools de escritura**: si una versión de trigger las tiene marcadas —o tiene el interruptor
 **`Auto`** activado, que entrega el catálogo entero— el modelo puede invocarlas.
 

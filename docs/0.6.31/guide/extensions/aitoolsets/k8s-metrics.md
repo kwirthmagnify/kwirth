@@ -39,6 +39,14 @@ toolset is a bot being asked to explain a number it cannot see.
 - All seven are `read` and `public`: resource usage reveals nothing that the cluster dashboard does not.
 - Up to version 0.1.0, `get_prev_namespace_usage` was called `get_prev_space_data`. A bot, agent or prompt that
   names the tool by its old name must use `get_prev_namespace_usage` from 0.1.1 on.
+- From 0.1.2, what is not there is said, never given as zero:
+  - a namespace that does not exist (`get_prev_namespace_usage`): *"Namespace 'shop' does not exist"*, instead of
+    readings at zero;
+  - a node (`get_node_usage`, `get_prev_node_usage`): *"Node 'x' does not exist"*, or that it exists but is not in
+    the readings, instead of an empty list;
+  - a Deployment (`get_deployment_usage`, `get_prev_deployment_usage`): *"Deployment shop/web does not exist"*;
+  - a reading where none of the Deployment's pods of today appears (it was restarted since, or its pods are not
+    measured yet) carries `unknown` instead of zero CPU and memory. A Deployment at 0 replicas is still zero.
 
 ---
 

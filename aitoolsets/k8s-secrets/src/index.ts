@@ -1,6 +1,7 @@
 import { IAiToolset, IToolHost, defineTool, z } from '@kwirthmagnify/kwirth-common-ai/back'
-import { ECapability, EToolEffect, EToolSensitivity } from '@kwirthmagnify/kwirth-common-ai'
+import { ECapability, EToolEffect, EToolSensitivity, namespacedKinds } from '@kwirthmagnify/kwirth-common-ai'
 import * as tls from 'tls'
+import * as net from 'net'
 
 /*
     Toolset `k8s-secrets` — the configuration a workload really consumes
@@ -55,31 +56,39 @@ const MS_PER_DAY = 86400000
 
 const k8sSecrets: IAiToolset = {
     id: 'k8s-secrets',
-    version: '0.1.0',
+    version: '0.1.2',
     displayName: 'K8s Config & Secrets',
     description: 'The configuration a workload actually consumes: ConfigMap data, Secret keys (values never returned) and TLS certificate details',
     requires: [ECapability.K8S],
     tools: [
         defineTool({
             name: 'get_configmap',
-            description: 'Returns a ConfigMap data (key → value) plus metadata (resourceVersion, lastModified). Use to inspect the ACTUAL config a workload consumes and to check whether it changed recently — a ConfigMap value change (same env var, different value) does NOT create a Deployment revision, so it is invisible to get_rollout_history.',
+            kinds: namespacedKinds('ConfigMap'),
+            objectsOf: ({ namespace, name }) => [{ kind: 'ConfigMap', namespace, name }],
+            description: 'Returns a ConfigMap data (key → value) plus metadata (resourceVersion, lastModified). Pass `key` to read only that key (a ConfigMap can hold large values). Use to inspect the ACTUAL config a workload consumes and to check whether it changed recently — a ConfigMap value change (same env var, different value) does NOT create a Deployment revision, so it is invisible to get_rollout_history.',
             effect: EToolEffect.READ,
             // The most sensitive of the three, odd as it sounds: it returns the values RAW, and a ConfigMap
             // is where the passwords of whoever did not want to use a Secret end up.
             sensitivity: EToolSensitivity.SECRET,
             inputSchema: z.object({
                 namespace: z.string().describe('Namespace of the ConfigMap'),
-                name: z.string().describe('Name of the ConfigMap')
+                name: z.string().describe('Name of the ConfigMap'),
+                // 0.1.2 · one key (validated 2026-12-12): the bundles of an extension are 680 KB in one ConfigMap
+                key: z.string().optional().describe('Only this key of data; omit for every key')
             }),
-            execute: async ({ namespace, name }, host) => {
-                const c = k8s(host, 'get_configmap', { namespace, name })
+            execute: async ({ namespace, name, key }, host) => {
+                const c = k8s(host, 'get_configmap', { namespace, name, ...(key !== undefined ? { key } : {}) })
                 try {
                     const cm = await c.coreApi.readNamespacedConfigMap({ name, namespace })
+                    const data = cm.data ?? {}
+                    if (key !== undefined && !(key in data)) {
+                        return { error: `ConfigMap '${namespace}/${name}' has no key '${key}'. Its keys: ${Object.keys(data).join(', ') || 'none'}` }
+                    }
                     return {
                         name, namespace,
                         resourceVersion: cm.metadata?.resourceVersion,
                         lastModified: lastModifiedOf(cm.metadata),
-                        data: cm.data ?? {},
+                        data: key !== undefined ? { [key]: data[key] } : data,
                         // Of binary data, only the keys: its content is of no use to the model and would
                         // eat the context window.
                         binaryDataKeys: Object.keys(cm.binaryData ?? {})
@@ -90,6 +99,8 @@ const k8sSecrets: IAiToolset = {
         }),
         defineTool({
             name: 'get_secret',
+            kinds: namespacedKinds('Secret'),
+            objectsOf: ({ namespace, name }) => [{ kind: 'Secret', namespace, name }],
             description: 'Returns a Secret KEYS, type and metadata (resourceVersion, lastModified) — VALUES ARE REDACTED (never returned). Use to check whether a Secret a workload consumes changed recently (a value change does NOT create a Deployment revision) and which keys it holds. You cannot read the secret values.',
             effect: EToolEffect.READ,
             // INTERNAL, not SECRET: the values do not leave here. What is exposed are key names and when
@@ -133,7 +144,8 @@ const k8sSecrets: IAiToolset = {
                 return new Promise(resolve => {
                     // rejectUnauthorized: false on purpose — the certificate is INSPECTED, including an
                     // expired or self-signed one. Rejecting it would prevent diagnosing the interesting case.
-                    const socket = tls.connect({ host: hostname, port: targetPort, servername: hostname, rejectUnauthorized: false }, () => {
+                    // 0.1.1 · SNI only for a name: Node 26 throws on an IP as servername (the tool blew up instead of answering)
+                    const socket = tls.connect({ host: hostname, port: targetPort, ...(net.isIP(hostname) ? {} : { servername: hostname }), rejectUnauthorized: false }, () => {
                         try {
                             const cert = socket.getPeerCertificate(false)
                             socket.end()

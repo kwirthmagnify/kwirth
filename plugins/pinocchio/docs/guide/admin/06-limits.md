@@ -82,7 +82,7 @@ de eso, y arrancan vacías al abrir el canal.
 ## Alcance y seguridad
 
 **No hay filtro de sólo-lectura en las tools.** El interruptor `Auto` de un trigger entrega el catálogo
-**completo**, incluidas `delete_pod`, `restart_deployment`, `add_node`, `remove_node` y el escalado. Se
+**completo**, incluidas `delete_pod`, `restart_workload`, `add_node`, `remove_node` y el escalado. Se
 ejecutan con el service account del backend, no con los permisos del usuario. Ver
 [Permisos y acceso](05-rbac.md).
 

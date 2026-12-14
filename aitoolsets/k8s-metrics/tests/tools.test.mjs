@@ -60,7 +60,11 @@ const fakeHost = (samples = []) => {
             k8s: {
                 name: 'k3d', flavour: 'k3d', vcpus: 4, memory: 8 * GB, nodes: new Map(),
                 appsApi: { readNamespacedDeployment: async () => ({ spec: { selector: { matchLabels: { app: 'api' } } } }) },
-                coreApi: { listNamespacedPod: async () => ({ items: [{ metadata: { name: 'api-1' } }, { metadata: { name: 'api-2' } }] }) },
+                coreApi: {
+                    listNamespacedPod: async () => ({ items: [{ metadata: { name: 'api-1' } }, { metadata: { name: 'api-2' } }] }),
+                    readNamespace: async ({ name }) => ({ metadata: { name } }),
+                    readNode: async ({ name }) => ({ metadata: { name } })
+                },
                 networkApi: {}
             }
         }
@@ -118,7 +122,58 @@ test('el filtro de nodo deja solo el pedido', async () => {
 
     assert.deepEqual((await tool('get_node_usage').execute({}, host)).map(n => n.name), ['n1', 'n2'])
     assert.deepEqual((await tool('get_node_usage').execute({ nodeName: 'n2' }, host)).map(n => n.name), ['n2'])
-    assert.deepEqual(await tool('get_node_usage').execute({ nodeName: 'no-existe' }, host), [])
+})
+
+// ── 0.1.2 · what is not there is SAID, never given as zero or as an empty list (audit 2026-12-12) ─────────
+
+const notFound = (what) => async () => { throw Object.assign(new Error(`${what} not found`), { code: 404 }) }
+
+test('0.1.2 · a node that does not exist is said; one that exists but is not measured, too', async () => {
+    const { host } = fakeHost([sample(10, [node('n1', 100, 100)])])
+    host.k8s.coreApi.readNode = notFound('node')
+    assert.deepEqual(await tool('get_node_usage').execute({ nodeName: 'no-existe' }, host), { error: "Node 'no-existe' does not exist" })
+    assert.deepEqual(await tool('get_prev_node_usage').execute({ nodeName: 'no-existe' }, host), { error: "Node 'no-existe' does not exist" })
+    host.k8s.coreApi.readNode = async () => ({})
+    assert.deepEqual(await tool('get_node_usage').execute({ nodeName: 'n9' }, host), { error: "Node 'n9' exists but is not in the metrics readings: its usage is not known" })
+})
+
+test('0.1.2 · a namespace that does not exist is said, not given readings at zero', async () => {
+    const { host } = fakeHost([sample(10, [node('n1', 0, 0, [pod('prod', 'api-1', 100, 50)])])])
+    host.k8s.coreApi.readNamespace = notFound('namespace')
+    assert.deepEqual(await tool('get_prev_namespace_usage').execute({ namespace: 'ghost' }, host), { error: "Namespace 'ghost' does not exist" })
+})
+
+test('0.1.2 · a deployment that does not exist is said in words, not as the client\'s error', async () => {
+    const { host } = fakeHost([sample(10, [])])
+    host.k8s.appsApi.readNamespacedDeployment = notFound('deployment')
+    assert.deepEqual(await tool('get_deployment_usage').execute({ namespace: 'p', name: 'x' }, host), { error: 'Deployment p/x does not exist' })
+    assert.deepEqual(await tool('get_prev_deployment_usage').execute({ namespace: 'p', name: 'x' }, host), { error: 'Deployment p/x does not exist' })
+})
+
+test('0.1.2 · a reading without the deployment\'s pods of today is NOT zero: its usage is not known', async () => {
+    // restarted: api-1 and api-2 are today's pods; the older reading had api-old
+    const { host } = fakeHost([
+        sample(10, [node('n1', 0, 0, [pod('prod', 'api-old', 500, 50)])]),
+        sample(20, [node('n1', 0, 0, [pod('prod', 'api-1', 100, 10)])])
+    ])
+    const res = await tool('get_prev_deployment_usage').execute({ namespace: 'prod', name: 'api', count: 2 }, host)
+    assert.equal(res[0].cpuMillicores, undefined, 'no zero')
+    assert.match(res[0].unknown, /its usage then is not known/)
+    assert.equal(res[1].cpuMillicores, 100)
+})
+
+test('0.1.2 · the current usage of a deployment whose pods are not measured yet is not zero either', async () => {
+    const { host } = fakeHost([sample(10, [node('n1', 0, 0, [])])])
+    const res = await tool('get_deployment_usage').execute({ namespace: 'prod', name: 'api' }, host)
+    assert.equal(res.cpuMillicores, undefined)
+    assert.match(res.unknown, /not known/)
+})
+
+test('0.1.2 · a deployment at 0 replicas IS zero', async () => {
+    const { host } = fakeHost([sample(10, [node('n1', 0, 0, [])])])
+    host.k8s.coreApi.listNamespacedPod = async () => ({ items: [] })
+    const res = await tool('get_deployment_usage').execute({ namespace: 'prod', name: 'api' }, host)
+    assert.deepEqual([res.podCount, res.cpuMillicores], [0, 0])
 })
 
 // ── aggregation by deployment and by namespace ───────────────────────────────────────────────────────

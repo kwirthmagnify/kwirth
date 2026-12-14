@@ -37,6 +37,9 @@ was never set, a certificate nobody renewed. Grant it knowing what it can return
   and one of them is far more dangerous than the other.
 - `get_certificate_info` connects to a hostname over HTTPS and reports subject, issuer and validity — useful
   precisely when an outage turns out to be an expired certificate.
+- From 0.1.2, `get_configmap` takes an optional `key` and returns only that one. A ConfigMap can hold large values
+  (an extension's bundle is hundreds of KB), and reading it whole to see one setting can fill a model's context. A key
+  it does not have is answered with the list of the keys it does have.
 
 ---
 

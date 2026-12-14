@@ -38,17 +38,29 @@ const fakeHost = (over = {}) => {
                     readNamespacedPod: log('readNamespacedPod', { metadata: {}, spec: {}, status: {} }),
                     readNamespacedService: log('readNamespacedService', { spec: {}, status: {} }),
                     readNamespacedEndpoints: log('readNamespacedEndpoints', { subsets: [] }),
-                    readNamespace: log('readNamespace', { metadata: { name: 'prod' } })
+                    readNamespace: log('readNamespace', { metadata: { name: 'prod' } }),
+                    listNamespacedSecret: log('listNamespacedSecret', { items: [] }),
+                    listNamespacedPersistentVolumeClaim: log('listNamespacedPersistentVolumeClaim', { items: [] }),
+                    listNamespacedServiceAccount: log('listNamespacedServiceAccount', { items: [] })
                 },
                 appsApi: {
                     readNamespacedDeployment: log('readNamespacedDeployment', { spec: {}, status: {} }),
                     readNamespacedStatefulSet: log('readNamespacedStatefulSet', { spec: {}, status: {} }),
                     readNamespacedDaemonSet: log('readNamespacedDaemonSet', { spec: {}, status: {} }),
                     readNamespacedReplicaSet: log('readNamespacedReplicaSet', { metadata: {}, spec: {}, status: {} }),
-                    listNamespacedReplicaSet: log('listNamespacedReplicaSet', { items: [] })
+                    listNamespacedReplicaSet: log('listNamespacedReplicaSet', { items: [] }),
+                    listNamespacedStatefulSet: log('listNamespacedStatefulSet', { items: [] }),
+                    listNamespacedDaemonSet: log('listNamespacedDaemonSet', { items: [] })
                 },
                 networkApi: {
-                    readNamespacedIngress: log('readNamespacedIngress', { spec: {}, status: {} })
+                    readNamespacedIngress: log('readNamespacedIngress', { spec: {}, status: {} }),
+                    listNamespacedIngress: log('listNamespacedIngress', { items: [] }),
+                    listNamespacedNetworkPolicy: log('listNamespacedNetworkPolicy', { items: [] })
+                },
+                // CronJobs, Jobs and HPAs: the host lends no batch/autoscaling API, they come through the generic one.
+                crdApi: {
+                    getNamespacedCustomObject: log('getNamespacedCustomObject', { spec: {}, status: {} }),
+                    listNamespacedCustomObject: log('listNamespacedCustomObject', { items: [] })
                 }
             },
             ...over
@@ -58,10 +70,11 @@ const fakeHost = (over = {}) => {
 
 // ── the contract ─────────────────────────────────────────────────────────────────────────────────────
 
-test('declara sus doce tools, todas de lectura', () => {
+test('declara sus trece tools, todas de lectura (0.2.4: read_objects, solo para el código)', () => {
     assert.equal(toolset.id, 'k8s-describe')
     assert.deepEqual(toolset.requires, [commonAi.ECapability.K8S])
-    assert.equal(toolset.tools.length, 12)
+    assert.equal(toolset.tools.length, 13)
+    assert.deepEqual(toolset.tools.filter(t => t.codeOnly).map(t => t.name), ['read_objects'])
     // get_namespace_data came over from k8s-inventory on 2026-09-17: describing a namespace belongs to this package.
     assert.ok(toolset.tools.find(t => t.name === 'get_namespace_data'))
     // 0.2.2 · it was get_space_data, and a model asked for a get_workspace_data that does not exist: the old name is gone.
@@ -215,6 +228,76 @@ test('cada kind se lee con su llamada', async () => {
     ])
 })
 
+test('0.2.3 · CronJob and Job are read through the generic API, with their own group/version/plural', async () => {
+    // k8s-ops can suspend, trigger and rerun them: a kind a tool can change has to be readable.
+    const { host, calls } = fakeHost()
+    await tool('describe_controller').execute({ namespace: 'p', kind: 'CronJob', name: 'report' }, host)
+    await tool('get_controller_yaml').execute({ namespace: 'p', kind: 'Job', name: 'import' }, host)
+    assert.deepEqual(calls.map(c => c.p), [
+        { group: 'batch', version: 'v1', plural: 'cronjobs', namespace: 'p', name: 'report' },
+        { group: 'batch', version: 'v1', plural: 'jobs', namespace: 'p', name: 'import' }
+    ])
+})
+
+test('0.2.3 · a CronJob is described by its schedule and runs, not by replicas', async () => {
+    const { host } = fakeHost()
+    host.k8s.crdApi.getNamespacedCustomObject = async () => ({
+        spec: {
+            schedule: '30 5 * * *', suspend: true, concurrencyPolicy: 'Forbid',
+            jobTemplate: { spec: { template: { spec: { containers: [{ name: 'main', image: 'busybox:1.36' }] } } } }
+        },
+        status: { lastScheduleTime: '2026-12-11T05:30:00Z', active: [{ name: 'report-1' }] }
+    })
+
+    const res = await tool('describe_controller').execute({ namespace: 'p', kind: 'CronJob', name: 'report' }, host)
+
+    assert.equal(res.schedule, '30 5 * * *')
+    assert.equal(res.suspend, true)
+    assert.equal(res.concurrencyPolicy, 'Forbid')
+    assert.equal(res.lastScheduleTime, '2026-12-11T05:30:00Z')
+    assert.deepEqual(res.activeJobs, ['report-1'])
+    assert.equal(res.template.containers[0].image, 'busybox:1.36')
+    assert.equal(res.replicas, undefined)
+})
+
+test('0.2.3 · a CronJob never suspended says so: false, not undefined', async () => {
+    const { host } = fakeHost()
+    host.k8s.crdApi.getNamespacedCustomObject = async () => ({ spec: { schedule: '0 3 * * *' }, status: {} })
+    const res = await tool('describe_controller').execute({ namespace: 'p', kind: 'CronJob', name: 'report' }, host)
+    assert.equal(res.suspend, false)
+    assert.deepEqual(res.activeJobs, [])
+})
+
+test('0.2.3 · a Job says how its runs ended, why, and which CronJob created it', async () => {
+    const { host } = fakeHost()
+    host.k8s.crdApi.getNamespacedCustomObject = async () => ({
+        metadata: { ownerReferences: [{ kind: 'CronJob', name: 'report' }] },
+        spec: { backoffLimit: 0, completions: 1, template: { spec: { containers: [{ name: 'main', image: 'busybox:1.36' }] } } },
+        status: { failed: 1, startTime: 't0', conditions: [{ type: 'Failed', status: 'True', reason: 'BackoffLimitExceeded', message: 'Job has reached the specified backoff limit' }] }
+    })
+
+    const res = await tool('describe_controller').execute({ namespace: 'p', kind: 'Job', name: 'report-1' }, host)
+
+    assert.deepEqual(res.createdBy, { kind: 'CronJob', name: 'report' })
+    assert.deepEqual(res.runs, { active: 0, succeeded: 0, failed: 1 })
+    assert.equal(res.backoffLimit, 0)
+    assert.equal(res.conditions[0].reason, 'BackoffLimitExceeded')
+})
+
+test('0.2.3 · a Job nobody scheduled has no createdBy', async () => {
+    const { host } = fakeHost()
+    host.k8s.crdApi.getNamespacedCustomObject = async () => ({ metadata: { ownerReferences: [] }, spec: {}, status: { succeeded: 1 } })
+    const res = await tool('describe_controller').execute({ namespace: 'p', kind: 'Job', name: 'import' }, host)
+    assert.equal(res.createdBy, undefined)
+    assert.deepEqual(res.runs, { active: 0, succeeded: 1, failed: 0 })
+})
+
+test('0.2.3 · a CronJob that does not exist comes back as data', async () => {
+    const { host } = fakeHost()
+    host.k8s.crdApi.getNamespacedCustomObject = async () => { throw new Error('404 not found') }
+    assert.deepEqual(await tool('describe_controller').execute({ namespace: 'p', kind: 'CronJob', name: 'ghost' }, host), { error: '404 not found' })
+})
+
 test('un DaemonSet informa de sus contadores, no de replicas a cero', async () => {
     // A DaemonSet has no replicas: it has nodes where it is meant to run. Reading spec.replicas would give 0 and
     // pareceria caido estando perfectamente.
@@ -283,6 +366,20 @@ test('every revision says which code it ran (OCI annotations of its pod template
         { repo: 'https://git.example/team/api', revision: 'bbb222' },
         { repo: 'https://git.example/team/api', revision: 'aaa111' }
     ])
+})
+
+test('0.2.3 · the history of a Deployment that does not exist is SAID, never «0 revisions» (audit 2026-12-12)', async () => {
+    const { host } = fakeHost()
+    host.k8s.appsApi.readNamespacedDeployment = async () => { throw Object.assign(new Error('deployments.apps "ghost" not found'), { code: 404 }) }
+    host.k8s.appsApi.listNamespacedReplicaSet = async () => { throw new Error('must not be listed') }
+    assert.deepEqual(await tool('get_rollout_history').execute({ namespace: 'prod', name: 'ghost' }, host), { error: 'Deployment prod/ghost does not exist' })
+})
+
+test('0.2.3 · a Deployment that cannot be read for another reason (RBAC) still gives its history', async () => {
+    const { host } = fakeHost()
+    host.k8s.appsApi.readNamespacedDeployment = async () => { throw Object.assign(new Error('forbidden'), { code: 403 }) }
+    host.k8s.appsApi.listNamespacedReplicaSet = async () => ({ items: [] })
+    assert.equal((await tool('get_rollout_history').execute({ namespace: 'prod', name: 'api' }, host)).revisionCount, 0)
 })
 
 test('el env de cada revision lleva el valor Y de donde sale', async () => {
@@ -354,7 +451,176 @@ test('describir un namespace sobrevive a que falten quotas y limitranges', async
 
     assert.equal(res.error, undefined)
     assert.deepEqual(res.resourceQuotas, [])
+    // 0.3.0 · objects a tool creates and deletes now: one not read is SAID, not an empty list
+    assert.deepEqual(Object.keys(res.unreadable).sort(), ['LimitRange', 'ResourceQuota'])
     assert.equal(res.namespace, 'kube-system')
     assert.equal(res.pods[0].restartCount, 3)
     assert.deepEqual(res.configMaps, ['conf'])
+})
+
+// A namespace with one of each kind a write tool can touch. The fakes answer by plural (generic API) or by method.
+const fullNamespace = (host) => {
+    host.k8s.coreApi.listNamespacedPod = async () => ({ items: [] })
+    host.k8s.coreApi.listNamespacedConfigMap = async () => ({ items: [] })
+    host.k8s.coreApi.listNamespacedResourceQuota = async () => ({ items: [] })
+    host.k8s.coreApi.listNamespacedLimitRange = async () => ({ items: [] })
+    host.k8s.coreApi.listNamespacedService = async () => ({ items: [] })
+    host.k8s.coreApi.listNamespacedSecret = async () => ({ items: [{ metadata: { name: 'db-creds' }, type: 'Opaque', data: { pass: 'eDk=' } }] })
+    host.k8s.appsApi.listNamespacedDeployment = async () => ({ items: [] })
+    host.k8s.appsApi.listNamespacedStatefulSet = async () => ({ items: [{ metadata: { name: 'db' }, spec: { replicas: 1, template: { spec: { containers: [{ image: 'postgres:16' }] } } }, status: { readyReplicas: 1 } }] })
+    host.k8s.appsApi.listNamespacedDaemonSet = async () => ({ items: [{ metadata: { name: 'agent' }, spec: {}, status: { desiredNumberScheduled: 2, numberReady: 2 } }] })
+    host.k8s.networkApi.listNamespacedIngress = async () => ({ items: [{ metadata: { name: 'shop' }, spec: { rules: [{ host: 'shop.local' }, {}] } }] })
+    const byPlural = {
+        cronjobs: [{ metadata: { name: 'report' }, spec: { schedule: '30 5 * * *' }, status: { active: [{ name: 'report-1' }] } }],
+        jobs: [{ metadata: { name: 'report-1', ownerReferences: [{ kind: 'CronJob', name: 'report' }] }, status: { failed: 1 } }],
+        horizontalpodautoscalers: [{ metadata: { name: 'web' }, spec: { scaleTargetRef: { kind: 'Deployment', name: 'web' }, minReplicas: 2, maxReplicas: 5 }, status: { currentReplicas: 2 } }]
+    }
+    host.k8s.crdApi.listNamespacedCustomObject = async ({ plural }) => ({ items: byPlural[plural] })
+}
+
+test('0.2.3 · the namespace rollup lists every kind a write tool can touch', async () => {
+    // It listed five kinds and called itself the namespace's rollup: a bot read "there is no CronJob" from it with one there.
+    const { host } = fakeHost()
+    fullNamespace(host)
+
+    const res = await tool('get_namespace_data').execute({ namespace: 'p' }, host)
+
+    assert.equal(res.error, undefined)
+    assert.deepEqual(res.statefulSets, [{ name: 'db', replicas: 1, readyReplicas: 1, image: 'postgres:16' }])
+    assert.deepEqual(res.daemonSets, [{ name: 'agent', desired: 2, ready: 2, image: undefined }])
+    assert.deepEqual(res.cronJobs, [{ name: 'report', schedule: '30 5 * * *', suspend: false, lastScheduleTime: undefined, lastSuccessfulTime: undefined, activeJobs: 1 }])
+    assert.deepEqual(res.jobs, [{ name: 'report-1', createdBy: 'report', active: 0, succeeded: 0, failed: 1, completionTime: undefined }])
+    assert.deepEqual(res.horizontalPodAutoscalers, [{ name: 'web', target: 'Deployment/web', minReplicas: 2, maxReplicas: 5, currentReplicas: 2, desiredReplicas: undefined }])
+    assert.deepEqual(res.ingresses, [{ name: 'shop', hosts: ['shop.local'] }])
+    assert.deepEqual(res.unreadable, {})
+})
+
+test('0.2.3 · of a Secret, the rollup gives the name and the type, NEVER its data', async () => {
+    const { host } = fakeHost()
+    fullNamespace(host)
+    const res = await tool('get_namespace_data').execute({ namespace: 'p' }, host)
+    assert.deepEqual(res.secrets, [{ name: 'db-creds', type: 'Opaque' }])
+    assert.equal(JSON.stringify(res).includes('eDk='), false)
+})
+
+test('0.2.3 · a kind that cannot be read is SAID, not returned as an empty list', async () => {
+    // An empty list reads as "there is none", the very mistake 0.2.3 fixes. The rest of the namespace still comes.
+    const { host } = fakeHost()
+    fullNamespace(host)
+    host.k8s.crdApi.listNamespacedCustomObject = async ({ plural }) => {
+        if (plural === 'cronjobs') throw new Error('cronjobs.batch is forbidden')
+        return { items: [] }
+    }
+    host.k8s.coreApi.listNamespacedSecret = async () => { throw new Error('secrets is forbidden') }
+
+    const res = await tool('get_namespace_data').execute({ namespace: 'p' }, host)
+
+    assert.equal(res.error, undefined)
+    assert.deepEqual(res.unreadable, { CronJob: 'cronjobs.batch is forbidden', Secret: 'secrets is forbidden' })
+    assert.equal(res.statefulSets.length, 1)
+})
+
+test('0.2.3 · a namespace that does not exist is SAID, never described as empty (battery missing-18, chained-11)', async () => {
+    // Kubernetes lists a missing namespace as empty: a bot told the user it existed and had nothing in it.
+    const { host } = fakeHost()
+    fullNamespace(host)
+    let listed = false
+    host.k8s.coreApi.listNamespacedPod = async () => { listed = true; return { items: [] } }
+    host.k8s.coreApi.readNamespace = async () => { throw Object.assign(new Error('namespaces "ghost" not found'), { code: 404 }) }
+
+    const res = await tool('get_namespace_data').execute({ namespace: 'ghost' }, host)
+
+    assert.deepEqual(res, { error: "Namespace 'ghost' does not exist" })
+    assert.equal(listed, false, 'nothing is listed of a namespace that is not there')
+})
+
+test('0.2.3 · any other failure reading the namespace (RBAC) does not stop the rollup, as before', async () => {
+    const { host } = fakeHost()
+    fullNamespace(host)
+    host.k8s.coreApi.readNamespace = async () => { throw Object.assign(new Error('namespaces "p" is forbidden'), { code: 403 }) }
+
+    const res = await tool('get_namespace_data').execute({ namespace: 'p' }, host)
+
+    assert.equal(res.error, undefined)
+    assert.equal(res.status, undefined)
+    assert.equal(res.statefulSets.length, 1)
+})
+
+test('0.2.3 · the rollup reads the new kinds with their group, version and plural', async () => {
+    const { host } = fakeHost()
+    fullNamespace(host)
+    const asked = []
+    host.k8s.crdApi.listNamespacedCustomObject = async (p) => { asked.push(p); return { items: [] } }
+    await tool('get_namespace_data').execute({ namespace: 'p' }, host)
+    assert.deepEqual(asked, [
+        { group: 'batch', version: 'v1', plural: 'cronjobs', namespace: 'p' },
+        { group: 'batch', version: 'v1', plural: 'jobs', namespace: 'p' },
+        { group: 'autoscaling', version: 'v2', plural: 'horizontalpodautoscalers', namespace: 'p' },
+        { group: 'rbac.authorization.k8s.io', version: 'v1', plural: 'roles', namespace: 'p' },
+        { group: 'rbac.authorization.k8s.io', version: 'v1', plural: 'rolebindings', namespace: 'p' },
+        { group: 'policy', version: 'v1', plural: 'poddisruptionbudgets', namespace: 'p' }
+    ])
+})
+
+test('0.3.0 · the rollup lists every kind IRIA K8s Deploy creates and deletes: replicaSets, claims, accounts, roles, bindings, policies, budgets', async () => {
+    const { host } = fakeHost()
+    fullNamespace(host)
+    host.k8s.appsApi.listNamespacedReplicaSet = async () => ({ items: [{ metadata: { name: 'web-7f', ownerReferences: [{ kind: 'Deployment', name: 'web' }], annotations: { 'deployment.kubernetes.io/revision': '3' } }, spec: { replicas: 0 }, status: {} }] })
+    host.k8s.coreApi.listNamespacedPersistentVolumeClaim = async () => ({ items: [{ metadata: { name: 'data' }, spec: { storageClassName: 'local-path', volumeName: 'pv-1', accessModes: ['ReadWriteOnce'], resources: { requests: { storage: '1Gi' } } }, status: { phase: 'Bound', capacity: { storage: '1Gi' } } }] })
+    host.k8s.coreApi.listNamespacedServiceAccount = async () => ({ items: [{ metadata: { name: 'default' } }, { metadata: { name: 'bot' } }] })
+    host.k8s.networkApi.listNamespacedNetworkPolicy = async () => ({ items: [{ metadata: { name: 'deny' }, spec: { podSelector: {}, policyTypes: ['Ingress'] } }] })
+    const byPlural = {
+        roles: [{ metadata: { name: 'reader' }, rules: [{ apiGroups: [''], resources: ['pods'], verbs: ['get'] }] }],
+        rolebindings: [{ metadata: { name: 'bot-reader' }, roleRef: { kind: 'Role', name: 'reader' }, subjects: [{ kind: 'ServiceAccount', namespace: 'p', name: 'bot' }] }],
+        poddisruptionbudgets: [{ metadata: { name: 'web' }, spec: { selector: { matchLabels: { app: 'web' } }, minAvailable: 1 }, status: { disruptionsAllowed: 1 } }]
+    }
+    host.k8s.crdApi.listNamespacedCustomObject = async ({ plural }) => ({ items: byPlural[plural] ?? [] })
+
+    const res = await tool('get_namespace_data').execute({ namespace: 'p' }, host)
+
+    assert.deepEqual(res.unreadable, {})
+    assert.deepEqual(res.replicaSets, [{ name: 'web-7f', ownedBy: 'Deployment/web', revision: '3', replicas: 0, readyReplicas: 0 }])
+    assert.deepEqual(res.persistentVolumeClaims, [{ name: 'data', status: 'Bound', size: '1Gi', storageClass: 'local-path', volume: 'pv-1', accessModes: ['ReadWriteOnce'] }])
+    assert.deepEqual(res.serviceAccounts, ['default', 'bot'])
+    assert.deepEqual(res.roles, [{ name: 'reader', rules: [{ apiGroups: [''], resources: ['pods'], verbs: ['get'] }] }])
+    assert.deepEqual(res.roleBindings, [{ name: 'bot-reader', role: 'Role/reader', subjects: ['ServiceAccount/p/bot'] }])
+    assert.deepEqual(res.networkPolicies, [{ name: 'deny', podSelector: {}, policyTypes: ['Ingress'], ingressRules: 0, egressRules: 0 }])
+    assert.deepEqual(res.podDisruptionBudgets, [{ name: 'web', selector: { app: 'web' }, minAvailable: 1, maxUnavailable: undefined, disruptionsAllowed: 1 }])
+})
+
+// ── 0.2.4 · read_objects and objectsOf (validated 2026-12-12) ───────────────────────────────────────────
+
+test('0.2.4 · read_objects: the manifest without managedFields nor the last-applied annotation; the rest as it is', async () => {
+    const node = { metadata: { name: 'server-0', labels: { 'node-role.kubernetes.io/control-plane': 'true' }, managedFields: [{ manager: 'k3s' }], annotations: { 'kubectl.kubernetes.io/last-applied-configuration': '{}', 'k3s.io/hostname': 'server-0' } }, spec: { taints: [] } }
+    const f = fakeHost()
+    f.host.k8s.coreApi.readNode = async () => node
+    const r = await tool('read_objects').execute({ objects: [{ kind: 'Node', name: 'server-0' }] }, f.host)
+    assert.deepEqual(r, { objects: [{ ref: { kind: 'Node', name: 'server-0' }, object: { metadata: { name: 'server-0', labels: { 'node-role.kubernetes.io/control-plane': 'true' }, annotations: { 'k3s.io/hostname': 'server-0' } }, spec: { taints: [] } } }] })
+    assert.ok(node.metadata.managedFields, 'what the client returned is not touched')
+})
+
+test('0.2.4 · read_objects: a ConfigMap and a Secret go WITHOUT their values, each key with its size in bytes', async () => {
+    const f = fakeHost()
+    f.host.k8s.coreApi.readNamespacedConfigMap = async () => ({ metadata: { name: 'cfg' }, data: { 'app.js': 'x'.repeat(682), LOG_LEVEL: 'debug' }, binaryData: { logo: Buffer.from('png!').toString('base64') } })
+    f.host.k8s.coreApi.readNamespacedSecret = async () => ({ metadata: { name: 's' }, type: 'Opaque', data: { password: Buffer.from('hunter22').toString('base64') } })
+    const r = await tool('read_objects').execute({ objects: [{ kind: 'ConfigMap', namespace: 'p', name: 'cfg' }, { kind: 'Secret', namespace: 'p', name: 's' }] }, f.host)
+    assert.deepEqual(r.objects[0], { ref: { kind: 'ConfigMap', namespace: 'p', name: 'cfg' }, object: { metadata: { name: 'cfg' } }, valuesOmitted: { 'app.js': 682, LOG_LEVEL: 5, logo: 4 } })
+    assert.deepEqual(r.objects[1], { ref: { kind: 'Secret', namespace: 'p', name: 's' }, object: { metadata: { name: 's' }, type: 'Opaque' }, valuesOmitted: { password: 8 } })
+    assert.ok(!JSON.stringify(r).includes('debug') && !JSON.stringify(r).includes(Buffer.from('hunter22').toString('base64')), 'no value travels')
+})
+
+test('0.2.4 · read_objects: what cannot be read comes back as an error of that object, the rest is read', async () => {
+    const f = fakeHost()
+    f.host.k8s.coreApi.readNamespacedPod = async () => { throw new Error('pods "web" not found') }
+    const r = await tool('read_objects').execute({ objects: [{ kind: 'Pod', namespace: 'p', name: 'web' }, { kind: 'Namespace', name: 'prod' }, { kind: 'Widget', namespace: 'p', name: 'w' }] }, f.host)
+    assert.deepEqual(r.objects.map(o => o.error), ['pods "web" not found', undefined, "the kind 'Widget' is not read here"])
+    assert.deepEqual(r.objects[1].object, { metadata: { name: 'prod' } })
+})
+
+test('0.2.4 · objectsOf: the final object of each call, never what a namespace holds; the *_yaml tools return it already', () => {
+    assert.deepEqual(tool('describe_pod').objectsOf({ namespace: 'p', name: 'web-1' }, {}), [{ kind: 'Pod', namespace: 'p', name: 'web-1' }])
+    assert.deepEqual(tool('describe_controller').objectsOf({ namespace: 'p', kind: 'CronJob', name: 'nightly' }, {}), [{ kind: 'CronJob', namespace: 'p', name: 'nightly' }])
+    assert.deepEqual(tool('get_namespace_data').objectsOf({ namespace: 'p' }, {}), [{ kind: 'Namespace', name: 'p' }])
+    assert.deepEqual(tool('get_rollout_history').objectsOf({ namespace: 'p', name: 'web' }, {}), [{ kind: 'Deployment', namespace: 'p', name: 'web' }])
+    for (const t of ['get_pod_yaml', 'get_deployment_yaml', 'get_controller_yaml', 'get_service_yaml', 'get_ingress_yaml', 'get_namespace_yaml', 'read_objects']) assert.equal(tool(t).objectsOf, undefined, t)
 })
