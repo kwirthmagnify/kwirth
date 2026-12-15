@@ -1,6 +1,19 @@
 [
   {
     "extensionType": "dce",
+    "id": "pdf",
+    "name": "@kwirthmagnify/kwirth-dce-pdf",
+    "displayName": "PDF",
+    "version": "0.1.0",
+    "tags": [
+      "library"
+    ],
+    "description": "Shared PDF library for Kwirth extensions (jsPDF + jspdf-autotable): consumers build multi-page documents with tables via getDce(), without each bundling its own copy",
+    "url": "https://registry.npmjs.org/@kwirthmagnify/kwirth-dce-pdf/-/kwirth-dce-pdf-0.1.0.tgz",
+    "website": "https://kwirthmagnify.dev"
+  },
+  {
+    "extensionType": "dce",
     "id": "ssh",
     "name": "@kwirthmagnify/kwirth-dce-ssh",
     "displayName": "SSH",
