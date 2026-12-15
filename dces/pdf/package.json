@@ -1,0 +1,30 @@
+{
+    "id": "pdf",
+    "name": "@kwirthmagnify/kwirth-dce-pdf",
+    "publisher": "@kwirthmagnify",
+    "version": "0.1.0",
+    "tags": [
+        "library"
+    ],
+    "displayName": "PDF",
+    "description": "Shared PDF library for Kwirth extensions (jsPDF + jspdf-autotable): consumers build multi-page documents with tables via getDce(), without each bundling its own copy",
+    "website": "https://kwirthmagnify.dev",
+    "type": "module",
+    "scripts": {
+        "build": "node build.mjs",
+        "watch": "node watch.mjs",
+        "test": "node tests/run.mjs"
+    },
+    "dependencies": {
+        "@kwirthmagnify/kwirth-common": "^0.5.98"
+    },
+    "devDependencies": {
+        "@types/node": "^20.12.13",
+        "esbuild": "^0.27.2",
+        "jspdf": "^4.2.1",
+        "jspdf-autotable": "^5.0.9",
+        "typescript": "^5.4.0"
+    },
+    "requiresRestart": true,
+    "requiresExtension": []
+}
