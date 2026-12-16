@@ -66,6 +66,7 @@ import { makeDceDescriptor } from './components/extensions/DceDescriptor'
 import { makeRouterDescriptor } from './components/extensions/RouterDescriptor'
 import { ensureDcesLoaded, resetDceCache } from './tools/DceLoader'
 import { frontScriptUrl } from './tools/frontScriptUrl'
+import { VERSION } from './version'
 import { buildKwirthTheme } from './tools/kwirthTheme'
 import { closeAllPopouts, focusPopout, forgetPopout, isPoppedOut, popOutTab, repaintPopout } from './tools/Popout'
 import { loginDescriptor } from './components/extensions/LoginDescriptor'
@@ -123,6 +124,9 @@ interface IAiUsageResponse {
     providers: Record<string, IUsageTotals>
     llms: Record<string, IUsageTotals>
 }
+
+// How long the startup tab may keep the spinner while its channel does not start (see waitTabStarted)
+const STARTUP_TAB_WAIT_MS = 10000
 
 /*
     What the back end emits in the IdP's callback (AuthApi), and in a refused signup: a readable message for
@@ -882,7 +886,9 @@ const App: React.FC<IAppProps> = (props:IAppProps) => {
             user.startPod ?? '',
             user.startContainer ?? '',
             true, true, { config: undefined, instanceConfig: undefined })
-            .then(() => setAutoStartPending(false))
+            .then(waitTabStarted)
+            .catch(err => console.log(`[startup] could not open '${user.startChannel}': ${err}`))
+            .finally(() => setAutoStartPending(false))
     }, [clusters, user, frontChannels, pluginsLoaded])
 
     useEffect(() => {
@@ -1151,6 +1157,18 @@ const App: React.FC<IAppProps> = (props:IAppProps) => {
         tab.ws.onopen = fn
     }
 
+    /*
+        The startup tab exists before its channel starts: that waits for the socket to open. Without this wait the
+        spinner went away in between, and the channel's not-started screen, with its Start button, was seen for an
+        instant on every connection. It ends when the socket fails too, and after STARTUP_TAB_WAIT_MS in any case.
+    */
+    const waitTabStarted = async (tab:ITabObject): Promise<void> => {
+        const deadline = Date.now() + STARTUP_TAB_WAIT_MS
+        while (!tab.channelStarted && tab.ws && tab.ws.readyState <= WebSocket.OPEN && Date.now() < deadline) {
+            await new Promise(resolve => setTimeout(resolve, 50))
+        }
+    }
+
     const onResourceSelectorAdd = async (selection:IResourceSelected, start:boolean, settings:any) : Promise<void> => {
         let cluster = clusters.find(c => c.name===selection.clusterName)
         if (!cluster || !user) {
@@ -1245,7 +1263,8 @@ const App: React.FC<IAppProps> = (props:IAppProps) => {
         // live: read with the route ticket of the moment, not the one of when the tab was created (ClusterRouting)
         if (newTab.channel.requirements.clusterUrl) bindClusterUrl(newTab.channelObject, host ?? cluster)
         if (newTab.channel.requirements.clusterInfo) newTab.channelObject.clusterInfo = cluster.clusterInfo
-        newTab.channelObject.kwirthVersion = cluster.kwirthData?.version   // version del core, disponible para cualquier plugin (p.ej. su drawer)
+        newTab.channelObject.kwirthVersion = cluster.kwirthData?.version   // the connected Kwirth's, for any plugin to show
+        newTab.channelObject.appVersion = VERSION
         if (newTab.channel.requirements.accessString) newTab.channelObject.accessString = host?.accessString ?? cluster?.accessString
         if (newTab.channel.requirements.metrics) newTab.channelObject.metricsList = cluster.metricsList
         if (newTab.channel.requirements.frontChannels) newTab.channelObject.frontChannels = frontChannelsRef.current
@@ -1372,6 +1391,7 @@ const App: React.FC<IAppProps> = (props:IAppProps) => {
                 bindClusterUrl(newTab.channelObject, target)
                 newTab.channelObject.accessString = target.accessString
                 newTab.channelObject.clusterInfo = target.clusterInfo
+                newTab.channelObject.kwirthVersion = target.kwirthData?.version
                 newTab.channelObject.instanceId = ''
                 // 4. The channel clears what it holds about the old cluster. What that is, only the
                 //    channel knows: the core used to reset Magnify's own fields here, by name, for any
