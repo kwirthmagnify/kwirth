@@ -535,7 +535,7 @@ test('🔴 the agent path lends the toolset settings too, as invokeToolRef does'
 test('🔴 0.6.0 · buildToolEffects: effectOf gets the args as the schema parses them (defaults applied) and the host of its toolset', async () => {
     const { z } = back
     let seen
-    const effect = [{ object: { kind: 'Service', namespace: 'shop', name: 'web' }, action: iso.EToolEffectAction.CHANGE, changes: [{ path: 'spec.type', before: 'ClusterIP', after: 'NodePort' }], alsoAffected: [] }]
+    const effect = [{ object: { kind: 'Service', namespace: 'shop', name: 'web' }, action: iso.EToolEffectAction.CHANGE, changes: [{ path: 'spec.type', before: 'ClusterIP', after: 'NodePort' }], takesAlong: [], breaks: [] }]
     registerToolset({
         ...fakeToolset('fx-ts'), requires: [ECapability.K8S],
         tools: [

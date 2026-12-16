@@ -282,12 +282,19 @@ export interface IToolFieldChange {
     0.6.0 · What a write would do to one object, computed by the tool against the object as it is now, without
     writing (validated 2026-12-14). A product judges the EFFECT, not the tool: a port that goes, a path removed,
     replicas to 0 are changes like any other, and each one is either asked for or not.
+    0.7.0 (validated 2026-12-14): what else it reaches comes in two lists, because they are judged apart. What the
+    object holds or owns goes or is redone WITH it: asking to delete a namespace is asking to delete what it holds.
+    What is OUTSIDE it and stops working because of it is a change of its own, which the person may not have asked for.
 */
 export interface IToolEffect {
     object: IToolObjectRef            // the object it creates, changes or deletes
     action: EToolEffectAction
     changes: IToolFieldChange[]       // CHANGE: each field that changes, removals included; CREATE: each field as `after`; DELETE: []
-    alsoAffected: IToolObjectRef[]    // what goes with it or stops working: a delete's pods, the Ingress that points at a Service it changes
+    takesAlong: IToolObjectRef[]      // what it holds or owns, and goes or is redone WITH it: a namespace's objects,
+                                      // a Deployment's pods, a CronJob's Jobs, the Jobs' pods, the pods a drain evicts
+    breaks: IToolObjectRef[]          // what is OUTSIDE it and stops working or changes behaviour because of it: the
+                                      // Ingress that points at a deleted Service, the workloads that use a removed
+                                      // Secret/ConfigMap key, the PVC of a deleted PV, the Services left with no pods
 }
 
 /** 0.5.99 · an object read whole by the code (read_objects). */
