@@ -353,7 +353,7 @@ const UserPreferences: React.FC<IUserPreferencesProps> = (props:IUserPreferences
                 </AccordionDetails>
             </Accordion>
 
-            { showAbout && <About kwirthVersion={props.channelObject.kwirthVersion} onClose={() => setShowAbout(false)}/>}
+            { showAbout && <About appVersion={props.channelObject.appVersion} kwirthVersion={props.channelObject.kwirthVersion} onClose={() => setShowAbout(false)}/>}
         </Box>
     );
 }

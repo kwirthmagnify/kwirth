@@ -3,16 +3,24 @@ import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Divider
 
 /*
     'About Kwirth', as Magnify shows it from its preferences. While Magnify was part of the core it opened
-    the core's own About dialog; a plugin cannot, so it draws the same facts. The version is the CORE's,
-    which the core hands every channel in channelObject.kwirthVersion.
+    the core's own About dialog; a plugin cannot, so it draws the same facts.
+
+    Two versions, because they can differ: the application's (appVersion: the desktop, say) and that of the Kwirth
+    the tab is connected to (kwirthVersion). Only the second was shown, as 'VERSION', so a desktop just upgraded and
+    connected to an older in-cluster Kwirth seemed not to have been upgraded. The connected one is said when it is
+    another. A core that does not send appVersion gets the single version it always had.
 */
 
 interface IAboutProps {
+    appVersion?: string
     kwirthVersion?: string
     onClose: () => void
 }
 
 const About: React.FC<IAboutProps> = (props: IAboutProps) => {
+    const version = props.appVersion ?? props.kwirthVersion
+    const connectedToAnother = props.kwirthVersion !== undefined && props.kwirthVersion !== version
+
     return (
         <Dialog open={true} onClose={props.onClose} disableRestoreFocus={true} maxWidth='xs' fullWidth>
             <DialogTitle>About Kwirth...</DialogTitle>
@@ -38,8 +46,19 @@ const About: React.FC<IAboutProps> = (props: IAboutProps) => {
                                     color: 'text.secondary',
                                     display: 'block'
                                 }}>VERSION</Typography>
-                            <Typography variant='body2'>{props.kwirthVersion ?? 'unknown'}</Typography>
+                            <Typography variant='body2'>{version ?? 'unknown'}</Typography>
                         </Box>
+                        {connectedToAnother &&
+                            <Box>
+                                <Typography
+                                    variant='caption'
+                                    sx={{
+                                        color: 'text.secondary',
+                                        display: 'block'
+                                    }}>CONNECTED KWIRTH</Typography>
+                                <Typography variant='body2'>{props.kwirthVersion}</Typography>
+                            </Box>
+                        }
                         <Box>
                             <Typography
                                 variant='caption'
