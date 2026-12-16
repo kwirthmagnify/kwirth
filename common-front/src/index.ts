@@ -104,7 +104,10 @@ export interface IChannelObject {
     userName?: string
     isDesktop: boolean
     isFullscreen?: boolean
-    kwirthVersion?: string   // version del core de Kwirth (para que el plugin la muestre; p.ej. en su drawer)
+    /** The version of the Kwirth this tab is CONNECTED to: its cluster's, which may be another than the app's. */
+    kwirthVersion?: string
+    /** The version of the Kwirth application being used (the front, the desktop). Absent with a core older than this field. */
+    appVersion?: string
     channelId: string
     clusters?: IClusterSummary[]
     selectedClusterName?: string
