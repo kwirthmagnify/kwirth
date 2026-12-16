@@ -43,7 +43,8 @@ cd ..\..\deploy\tauri
 
 echo [tauri-build-windows] Building Tauri application...
 rem Only the msi: the nsis installer was a second compression of the same ~140 MB that nobody used
-call npx @tauri-apps/cli build --bundles msi --config "{\"productName\":\"kwirth-magnify-%VER%-t\"}"
+rem productName stays the fixed one of tauri.conf.json: with the version in it, no msi upgraded the previous one
+call npx @tauri-apps/cli build --bundles msi
 
 echo [tauri-build-windows] Copying front assets to release target...
 if exist src-tauri\target\release\front rmdir /s /q src-tauri\target\release\front

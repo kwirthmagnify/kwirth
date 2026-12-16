@@ -107,7 +107,9 @@ export PATH="$HOME/.cache/tauri:$PATH"
 
 # TAURI_BUNDLES narrows the formats (CI passes 'deb,appimage' or 'msi,nsis'); empty builds every target
 # in tauri.conf.json.
-npx @tauri-apps/cli build --config "{\"productName\":\"kwirth-magnify-${VER}-t\"}" ${TAURI_BUNDLES:+--bundles "$TAURI_BUNDLES"}
+# productName stays the fixed one of tauri.conf.json: it is the identity of the .deb and the .msi, so with the
+# version in it every release was a different package and none upgraded the previous one.
+npx @tauri-apps/cli build ${TAURI_BUNDLES:+--bundles "$TAURI_BUNDLES"}
 
 echo "[tauri-build] Copying bundles back to project path..."
 for d in $BUNDLE_DIRS; do

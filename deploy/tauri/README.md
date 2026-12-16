@@ -112,12 +112,23 @@ The AppImage already did this in its launcher (`linuxdeploy-plugin-gtk`); the `.
 directly, which is why it only failed there. A `GDK_BACKEND` set by the user wins:
 `GDK_BACKEND=wayland kwirth-magnify` forces native Wayland (and brings the problem back).
 
+# Upgrading: the package name is fixed
+
+`productName` is `kwirth-magnify-t` in every release: it names the `.deb` package and identifies the
+`.msi`, so a new version upgrades the installed one. The version goes only in `version` and in the name of
+the released file. Do not put it back in `productName`.
+
+Up to 0.6.145 the version was in the name (`kwirth-magnify-0-6-145-t`), so each release was a *different*
+package writing the same files, and installing the next one failed with *"trying to overwrite
+'/usr/bin/kwirth-backend'"*. Whoever has one of those removes it once, by hand, before installing a newer one:
+
+```bash
+dpkg -l | grep kwirth-magnify
+sudo apt remove kwirth-magnify-0-6-145-t
+```
+
 # Pending
 
-- **The `.deb` package name carries the version** (`kwirth-magnify-0-6-110-t`), because the build puts it
-  in `productName`. Each release is then a *different* package that writes the same files
-  (`/usr/bin/kwirth-magnify`, `/usr/bin/kwirth-backend`), so installing the next one fails with
-  *"trying to overwrite"* instead of upgrading, and the old one has to be removed by hand first.
 - **Validate the Wayland fix on the next release**: install the new `.deb` on a GNOME Wayland session, open
   it from the applications menu and check that minimize, maximize and close work with the window not
   maximized (fix from 2026-11-14, not yet tried on an installed package).
