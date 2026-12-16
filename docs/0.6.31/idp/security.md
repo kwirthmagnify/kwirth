@@ -19,7 +19,7 @@ The gate requires **all three**:
 
 ## Authorization code flow hardening
 
-- **PKCE (S256)** on OIDC connectors (Google, GitLab): a per-request `code_verifier` is kept
+- **PKCE (S256)** on OIDC connectors (Google, Microsoft personal accounts, GitLab): a per-request `code_verifier` is kept
   server-side and its `S256` challenge travels in the authorization request, so an
   intercepted `code` cannot be exchanged by an attacker.
 - **`state`, single-use, 10-minute TTL**: every request carries a random `state`; the callback

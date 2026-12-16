@@ -41,6 +41,7 @@ added *alongside* them, not instead of them.
 ## Supported providers
 
 - [Google / Gmail](/0.6.31/idp/google) — OIDC
+- [Microsoft personal accounts](/0.6.31/idp/microsoft-personal) — OIDC (outlook.com, hotmail.com, live.com…)
 - [GitLab](/0.6.31/idp/gitlab) — OIDC (cloud + self-managed)
 - [GitHub](/0.6.31/idp/github) — OAuth2 (cloud + enterprise server)
 

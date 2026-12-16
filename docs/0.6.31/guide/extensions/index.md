@@ -40,7 +40,7 @@ Restyle the whole UI. Bundled: **Avicii**, **SFY**, **Plexus**, **Post-Punk**, *
 
 ## [Identity Providers (SSO connectors)](idps/index)
 
-Sign in with an external identity: **Google** (OIDC), **GitLab** (cloud / self-managed, OIDC), **GitHub** (cloud / Enterprise Server, OAuth2). → **[IdP connectors manual](idps/index)** · see also [IdP integration](../admin/07-idp-integration).
+Sign in with an external identity: **Google** (OIDC), **Microsoft personal accounts** (OIDC), **GitLab** (cloud / self-managed, OIDC), **GitHub** (cloud / Enterprise Server, OAuth2). → **[IdP connectors manual](idps/index)** · see also [IdP integration](../admin/07-idp-integration).
 
 ## [Homepages (landing dashboards)](homepages/index)
 

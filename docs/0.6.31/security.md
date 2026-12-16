@@ -49,6 +49,7 @@ IdP connectors are **extensions**, managed by administrators from **Manage exten
 Available connectors:
 
   - **Google** — Gmail / Google Workspace (OIDC).
+  - **Microsoft personal account** — outlook.com, hotmail.com, live.com… (OIDC).
   - **GitLab** — GitLab.com and self-managed (OIDC).
   - **GitHub** — GitHub.com and Enterprise Server (OAuth2).
 

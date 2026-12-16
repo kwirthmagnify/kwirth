@@ -5,7 +5,7 @@
 
 ## What an IdP connector is
 
-An **Identity Provider (IdP) connector** lets users **sign in to kwirth with an external identity** — Google, GitLab or GitHub — instead of (or alongside) a local kwirth account. Each connector is an **installable extension** implementing an SSO protocol (**OIDC** or **OAuth2**) against a specific provider.
+An **Identity Provider (IdP) connector** lets users **sign in to kwirth with an external identity** — Google, a Microsoft personal account, GitLab or GitHub — instead of (or alongside) a local kwirth account. Each connector is an **installable extension** implementing an SSO protocol (**OIDC** or **OAuth2**) against a specific provider.
 
 ![Identity providers manager](../../../_media/guide/manage-idps.png)
 
@@ -21,6 +21,7 @@ Each connector is a **card** showing the provider, the **protocol**, a status ba
 | Connector | Provider · protocol | For |
 |---|---|---|
 | **[Login with Google](google)** | `google` · **OIDC** | Google / Google Workspace accounts. |
+| **[Login with a Microsoft personal account](microsoft-personal)** | `microsoft-personal` · **OIDC** | Personal Microsoft accounts (outlook.com, hotmail.com, live.com…). |
 | **[Login with GitLab (cloud)](gitlab-cloud)** | `gitlab-cloud` · **OIDC** | GitLab.com (SaaS). |
 | **[Login with GitLab (self-managed)](gitlab-onprem)** | `gitlab-onprem` · **OIDC** | Self-managed GitLab. |
 | **[Login with GitHub (cloud)](github-cloud)** | `github-cloud` · **OAuth2** | GitHub.com (SaaS). |
@@ -42,7 +43,7 @@ The **full step-by-step setup** for each provider (registering the OAuth app, re
 
 ## Notes
 
-- **OIDC** connectors (Google, GitLab) and **OAuth2** connectors (GitHub) differ in protocol but are configured and enabled the same way here.
+- **OIDC** connectors (Google, Microsoft personal account, GitLab) and **OAuth2** connectors (GitHub) differ in protocol but are configured and enabled the same way here.
 - A connector shown as **not configured** is installed but not yet usable — add its credentials via the gear.
 
 ---

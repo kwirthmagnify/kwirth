@@ -92,6 +92,7 @@ Each provider is shipped as its **own connector** — cloud and on-prem variants
 | Connector | Protocol | Manual |
 |---|---|---|
 | **Google** (Google / Gmail) | OIDC | [Google](../extensions/idps/google) |
+| **Microsoft personal account** (outlook.com, hotmail.com, live.com…) | OIDC | [Microsoft personal account](../extensions/idps/microsoft-personal) |
 | **GitLab Cloud** (GitLab.com SaaS) | OIDC | [GitLab Cloud](../extensions/idps/gitlab-cloud) |
 | **GitLab Self-Managed** (on-prem) | OIDC | [GitLab Self-Managed](../extensions/idps/gitlab-onprem) |
 | **GitHub Cloud** (GitHub.com SaaS) | OAuth2 | [GitHub Cloud](../extensions/idps/github-cloud) |

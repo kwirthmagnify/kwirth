@@ -11,7 +11,7 @@ Almost everything in kwirth is an **extension**. Channels, data sources, alert d
 | **Senders** | **Destinations** for output (console, file, email, Teams…). | [Senders](../extensions/index) |
 | **Themes** | Visual **appearance** of the UI. | [Themes](../extensions/index) |
 | **Homepages** | Custom **landing dashboards**. | [Homepages](../extensions/index) |
-| **Identity providers** | **SSO connectors** (Google, GitLab, GitHub). | [IdPs](../extensions/index) — see also [IdP integration](07-idp-integration) |
+| **Identity providers** | **SSO connectors** (Google, Microsoft personal accounts, GitLab, GitHub). | [IdPs](../extensions/index) — see also [IdP integration](07-idp-integration) |
 | **Login extensions** | Custom **branded login pages** with per-extension channel enforcement. | [Login extensions](../extensions/logins/index) |
 | **Webhooks** | **Inbound HTTP endpoints** that feed external events into kwirth. | [Webhooks](../extensions/webhooks/index) |
 | **Documentation** | **Docsify sites** served by kwirth itself (this guide is one). | [Documentation packages](../extensions/docs/index) |
