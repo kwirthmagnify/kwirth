@@ -29,7 +29,7 @@ Add these from **☰ → Manage extensions → Providers**:
 |---|---|---|
 | **[Events](events)** | Every **change in the Kubernetes API** (an object added, modified or deleted) and the cluster's own **event log**, to the channels subscribed to it. | Feeds Magnify, Topology, Censor, Pinocchio… Comes installed in the `-readonly` / `-full` images and the desktop. |
 | **[Metrics](metrics)** | Cluster-wide **resource metrics** read from every node's kubelet/cAdvisor on a configurable interval — no Prometheus. | Feeds Metrics, Magnify, Alert… Comes installed in the `-readonly` / `-full` images and the desktop. |
-| **[Business](business)** | External **business data** ingested via HTTP `POST`, routed to channels by **space / type**. | Consumed by Censor, Pinocchio. |
+| **[Business](business)** | External **business data** ingested via HTTP `POST`, routed to channels by **space / type**. | A demonstration provider. Consumed by Censor, Pinocchio. |
 | **[Tick](tick)** | Fires a **heartbeat** every few seconds. | Great for testing channel subscriptions; no real config. |
 | **[Validating](validating)** | Emits an event whenever the Kubernetes API calls a **Validating webhook** — lets kwirth observe admission decisions. | Register it as a validating webhook target. |
 | **[Kafka](kafka)** | Connects to one or more **Kafka** broker sets and distributes topic messages to channels using the same **space/type** routing as Business. | Broker list, topics, credentials. |

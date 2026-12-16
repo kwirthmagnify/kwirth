@@ -249,6 +249,8 @@ Magnify has its **own Preferences** panel (left nav **Preferences**). It's an ac
 | **VERSION** | the kwirth **application** you are using: the web page you opened, or the desktop app |
 | **CONNECTED KWIRTH** | the kwirth of the **cluster** you are connected to. It is there only when it is another version |
 
+![About with the application's version and the connected kwirth's](../../../_media/guide/channel-magnify-about.png)
+
 They differ when you reach a cluster through **its own** kwirth: a desktop just upgraded, connected to a kwirth inside the cluster that is still on an older version, shows both. Before, only the connected one was shown, as if the upgrade had not worked.
 
 > **The plugins come from the kwirth you are connected to**, Magnify included. If About shows a single version and you expected two, that kwirth has a Magnify older than `0.3.9`: update it there. A kwirth application older than this field also shows one, the connected kwirth's.

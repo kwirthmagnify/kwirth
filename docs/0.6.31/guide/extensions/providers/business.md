@@ -12,6 +12,9 @@ asked for that kind of event, so business data can be looked at next to what the
 It works the other way round from [HTTP Pull-Push](http-pull-push): there kwirth goes and fetches, here the
 other system calls kwirth.
 
+> **It is a demonstration provider**: it shows how business data gets into kwirth, and it is a base for writing
+> your own. That is why it asks for no credentials and keeps everything in memory.
+
 ## When to use it
 
 - A system that can make an HTTP call when something happens, and you want an LLM channel to read it.
