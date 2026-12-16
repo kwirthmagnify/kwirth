@@ -1,6 +1,18 @@
 [
   {
     "extensionType": "idp",
+    "id": "microsoft-personal",
+    "version": "0.1.0",
+    "tags": [
+      "security",
+      "identity"
+    ],
+    "name": "Microsoft personal account",
+    "url": "https://registry.npmjs.org/@kwirthmagnify/kwirth-idp-microsoft-personal/-/kwirth-idp-microsoft-personal-0.1.0.tgz",
+    "description": "Microsoft personal accounts (outlook.com, hotmail.com, live.com; OIDC) identity provider connector for Kwirth"
+  },
+  {
+    "extensionType": "idp",
     "id": "github-cloud",
     "version": "0.1.9",
     "tags": [
