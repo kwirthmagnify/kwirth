@@ -514,9 +514,16 @@ export const dbExists = async (name: string): Promise<boolean> => {
     return r.rows.length > 0
 }
 
+/*
+    🔴 From `template0`, not from the default `template1`. When the Postgres image changes its C library under
+    an existing volume, `template1` keeps the OLD collation version and Postgres refuses to copy it ("template
+    database "template1" has a collation version mismatch"), so no new database could be created on a server
+    that other applications use and nobody wants to alter. `template0` records no collation version, so that
+    check does not apply, and the new database is stamped with the current one.
+*/
 export const createDb = async (name: string): Promise<void> => {
     if (await dbExists(name)) return
-    await withAdmin('createDb', k => k.raw('create database "' + safeIdent(name) + '"'))
+    await withAdmin('createDb', k => k.raw('create database "' + safeIdent(name) + '" template template0'))
 }
 
 export const dropDb = async (name: string): Promise<void> => {

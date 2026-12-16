@@ -1,6 +1,6 @@
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { configure, ensureDb, getDb, ensureSchemaOnce, createDb, dropDb, dbExists, listDbs, listPools, serverStats, closeDb, physicalDbName } from '../../src/back'
+import { knex, configure, ensureDb, getDb, ensureSchemaOnce, createDb, dropDb, dbExists, listDbs, listPools, serverStats, closeDb, physicalDbName } from '../../src/back'
 
 // Integration against the dev Postgres (port-forward svc/defender-postgres 5432).
 // It skips itself unless COMMON_SQL_PG=1, so `npm test` does not break without a cluster.
@@ -72,4 +72,36 @@ test('🔴 pg: a pool remembers its peak, and serverStats() reads the server, th
     assert.ok(mine.commits > 0, 'the inserts above committed')
     const kv = mine.tables?.find(t => t.name === 'kv')
     assert.ok(kv && kv.totalBytes > 0, 'its table, with a size')
+})
+
+/*
+    It ages `template1` of the server on purpose, so it only runs against a THROWAWAY Postgres, never against one
+    somebody uses. It needs a glibc image (postgres:18; alpine's musl has no collation versions) and a superuser:
+
+        docker run -d --rm --name pgtest -e POSTGRES_PASSWORD=test -p 127.0.0.1:55432:5432 postgres:18
+        COMMON_SQL_PG=1 COMMON_SQL_PG_DISPOSABLE=1 COMMON_SQL_PG_PORT=55432 COMMON_SQL_PG_USER=postgres \
+            COMMON_SQL_PG_PASS=test COMMON_SQL_PG_MAINT=postgres npm test
+*/
+test('🔴 pg: a server whose template1 has a collation version mismatch still gets its database', { skip: !RUN || !process.env.COMMON_SQL_PG_DISPOSABLE }, async () => {
+    const admin = knex({ client: 'pg', connection: { host: server.host, port: server.port, user: server.user, password: server.password, database: server.maintenanceDb } })
+    try {
+        configure(server)
+        await dropDb(DBNAME)
+        await admin.raw(`update pg_database set datcollversion = '2.0' where datname = 'template1'`)
+        // The scenario is the real one: the plain statement is refused by this server.
+        await assert.rejects(admin.raw('create database kwirth_plain'), /collation version mismatch/)
+
+        const db = await ensureDb(CONSUMER)
+        await db.raw('select 1')
+        const r = await admin.raw('select datcollversion as noted, pg_database_collation_actual_version(oid) as actual from pg_database where datname = ?', [DBNAME])
+        assert.ok(r.rows[0].actual, 'this server has collation versions')
+        assert.equal(r.rows[0].noted, r.rows[0].actual, 'the new database carries the current version')
+        // template1 is somebody else's: it is left as it was.
+        const t = await admin.raw(`select datcollversion as noted from pg_database where datname = 'template1'`)
+        assert.equal(t.rows[0].noted, '2.0')
+    }
+    finally {
+        await admin.raw('alter database template1 refresh collation version')
+        await admin.destroy()
+    }
 })
