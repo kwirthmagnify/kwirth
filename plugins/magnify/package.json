@@ -4,7 +4,7 @@
     "displayName": "Magnify",
     "extensionType": "plugin",
     "publisher": "@kwirthmagnify",
-    "version": "0.3.9",
+    "version": "0.3.10",
     "tags": [
         "operations",
         "kubernetes"
