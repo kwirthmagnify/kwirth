@@ -9,6 +9,7 @@ import fileUpload from 'express-fileupload'
 import os from 'os'
 const ParseListing = require('@jfvilas/parse-listing')
 import { EFilemanCommand, EFilemanScope, FILEMAN_SCOPES, FILEMAN_SCOPE_LADDER, IFilemanMessage, IFilemanMessageResponse } from '../common/FilemanTypes'
+import { IDirectoryEntry, LINK_TYPE, resolveLinks } from './listing'
 
 /*
     The scope check lives in common-back (`scopeAllows`) since 0.6.7. It was written here, in excubitor
@@ -50,19 +51,6 @@ interface IExecutionResult {
 enum ExecutionStatus {
     SUCCESS = 'Success',
     FAILURE = 'Failure'
-}
-
-interface IDirectoryEntry {
-    name: string
-    type: number
-    time: number
-    size: string
-    target?: string
-    owner: string
-    group: string
-    userPermissions: { read: boolean, write: boolean, exec: boolean }
-    groupPermissions: { read: boolean, write: boolean, exec: boolean }
-    otherPermissions: { read: boolean, write: boolean, exec: boolean }
 }
 
 class FilemanChannel implements IChannel {
@@ -579,8 +567,7 @@ class FilemanChannel implements IChannel {
         let result = await this.launchCommand(srcNamespace, srcPod, srcContainer, ['ls', '-l', localDir])
         if (result.stdend.status === ExecutionStatus.SUCCESS) {
             if (result.stderr === '') {
-                let arr: IDirectoryEntry[] = []
-                ParseListing.parseEntries(result.stdout, (_err: any, entryArray: IDirectoryEntry[]) => { entryArray.map(e => arr.push(e)) })
+                let arr = await this.parseFolder(srcNamespace, srcPod, srcContainer, localDir, result.stdout)
                 arr.map(entry => entry.name = homeDir + localDir + entry.name)
                 this.sendUnsolicitedMessage(webSocket, instance.instanceId, EFilemanCommand.DIR, JSON.stringify({ metadata: { object: arr }, status: ExecutionStatus.SUCCESS }))
             } else {
@@ -591,10 +578,26 @@ class FilemanChannel implements IChannel {
         }
     }
 
+    /** The entries of an `ls -l` of `localDir`, with each link resolved. The folder is only listed again when it holds links. */
+    private parseFolder = async (namespace: string, pod: string, container: string, localDir: string, stdout: string): Promise<IDirectoryEntry[]> => {
+        const entries = this.parseEntries(stdout)
+        if (!entries.some(e => e.type === LINK_TYPE)) return entries
+        // Its status and stderr are ignored on purpose: one broken link makes ls fail, and the rest are still listed.
+        const followed = await this.launchCommand(namespace, pod, container, ['ls', '-lL', localDir])
+        return resolveLinks(entries, this.parseEntries(followed.stdout))
+    }
+
+    private parseEntries = (stdout: string): IDirectoryEntry[] => {
+        let arr: IDirectoryEntry[] = []
+        ParseListing.parseEntries(stdout, (_err: unknown, entryArray: IDirectoryEntry[]) => { entryArray.map(e => arr.push(e)) })
+        return arr
+    }
+
     downloadFolder = async (srcNamespace: string, srcPod: string, srcContainer: string, remotePath: string, localPath: string) => {
+        // '<folder>/.' and not '<folder>': when it is a link, tar would pack the link alone instead of what the folder holds.
         const writeStream = fs.createWriteStream(localPath)
         let ready = false
-        await this.clusterInfo.execApi.exec(srcNamespace, srcPod, srcContainer, ['tar', '-czf', '-', '-C', path.dirname(remotePath), path.basename(remotePath)], writeStream, process.stderr, null, false,
+        await this.clusterInfo.execApi.exec(srcNamespace, srcPod, srcContainer, ['tar', '-czf', '-', '-C', path.dirname(remotePath), path.basename(remotePath) + '/.'], writeStream, process.stderr, null, false,
             async (_status: any) => { writeStream.end(); while (!writeStream.closed) { await new Promise(r => setTimeout(r, 5)) }; ready = true })
         while (!ready) { await new Promise(r => setTimeout(r, 5)) }
     }
@@ -698,12 +701,12 @@ class FilemanChannel implements IChannel {
 
     private async getFileInfo(clusterPath: string) {
         let [namespace, pod, container] = clusterPath.split('/').slice(1)
-        let localPath = '/' + clusterPath.split('/').slice(4, -1).join('/')
+        // The trailing slash matters: without it, a parent that is itself a link lists the link and not what it holds.
+        let localPath = ['', ...clusterPath.split('/').slice(4, -1), ''].join('/')
         let fname = clusterPath.split('/').slice(-1)[0]
         let result = await this.launchCommand(namespace, pod, container, ['ls', '-l', localPath])
         if (result.stdend.status === ExecutionStatus.SUCCESS && result.stderr === '') {
-            let arr: IDirectoryEntry[] = []
-            ParseListing.parseEntries(result.stdout, (_err: any, entryArray: IDirectoryEntry[]) => { entryArray.map(e => arr.push(e)) })
+            let arr = await this.parseFolder(namespace, pod, container, localPath, result.stdout)
             return arr.find(entry => entry.name === fname)
         }
         return undefined
