@@ -43,6 +43,11 @@ The plugins that live on it (**Metrics**, **Alert**, **Pinocchio**, **Spectrum**
 | **Outside, with a kubeconfig** | Through the API server's node proxy (`/api/v1/nodes/<node>/proxy/...`). |
 | **Desktop** | The same proxy, with the **kubeconfig's credentials**. |
 
+## What the network figures count
+
+- **A node's network is that of its default interface** (usually `eth0`): what goes in and out of the **machine**. Nodes have other interfaces, such as those a network plugin like Cilium creates, and they carry the pods' internal traffic too; adding them up would count the same bytes several times. Since `0.1.4`; before, a node could show far more traffic than it had.
+- **A rate is divided by the time that really passed** since that node's last good read. If a node misses one, the next figure covers the whole gap instead of showing a peak that never happened.
+
 ## Notes
 
 - **No Kubernetes behind Kwirth** (ECS, ACI, a container without a kubeconfig, Helm mode `zero`): there are no kubelets to read. The provider says so **once** in the log and stays idle, so don't bother installing it there.

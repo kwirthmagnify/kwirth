@@ -86,6 +86,28 @@ private publish(event: IMyPluginEvent): void {
 
 **The event's origin id is written literally** (`'plugin:my-plugin'`) rather than imported from `common`. A newly added export of `common` does not exist in a plugin's runtime until the core is rebuilt against that version, and an `undefined` there would leave the event with no recognisable origin.
 
+### Answering questions and running operations
+
+Besides pushing events, a pluvider can be **asked** and **told to do things**, exactly as a provider can (kwirth-common-back ≥ 0.6.20). Both are optional: implement only what you offer.
+
+| You implement | Consumers call, on the handle | For |
+|---|---|---|
+| `getData(request)` and `getDataHelp()` | `getData(request)` | a one-off **read** |
+| `getOperations()` and `runOperation(name, args, options)` | `runOperation(name, args, options)` | something that **changes** what you produce |
+
+```ts
+getData = async (request: Record<string, unknown>): Promise<unknown> => { /* … */ }
+getDataHelp = (): IProviderSubscriptionHelp => ({ usage: 'What you can ask for', example: {} })
+
+getOperations = (): IProviderOperationInfo[] => [ /* what you offer */ ]
+runOperation = async (name: string, args: Record<string, unknown>, options: IProviderOperationOptions): Promise<IProviderOperationResult> => { /* … */ }
+```
+
+- **Reads go in `getData`, changes in operations.** The core logs every operation with who ran it; a change hidden in a read leaves no trace.
+- **Honour `options.dryRun`**: say what would change, and change nothing.
+- **`options.consumerId`** (≥ 0.6.21) is the extension running the operation, for your own audit. The **core** sets it, so a consumer cannot pose as another. It can be missing, when the core could not tell who it was.
+- A consumer that calls `getData` on a pluvider without it gets a clear error, not silence.
+
 ## Consuming a pluvider
 
 This is the part that requires **nothing new**. `processProviderEvent` has always been part of `IChannel`, so every channel already knows how to receive; and channels subscribe themselves, through `clusterInfo`. Subscribing to a pluvider is identical to subscribing to a provider — only the id differs:

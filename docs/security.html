@@ -146,6 +146,7 @@
 
   <h2>Authentication</h2>
   <p>Kwirth supports built-in user/password login, pluggable <strong>login extensions</strong> (alternative sign-in methods — e.g. anonymous access — each declaring its own config schema), and optionally <strong>Single Sign-On</strong> through external identity providers. These can be enabled together — the built-in login is always available for the bootstrap <strong>admin</strong> account.</p>
+  <p><strong>Login access</strong> limits where people can sign in from: a list of IP addresses and ranges, IPv4 or IPv6, checked on every way in, Single Sign-On included. Behind an ingress, Kwirth believes the client address only from the proxies you trust, so it cannot be forged. It is off until you switch it on. <a href="documentation/#/0.6.31/guide/admin/02-initial-config">Read how to set it up &#x2192;</a></p>
 
   <h2>Single Sign-On (IdP)</h2>
   <p>Kwirth can delegate authentication to an external Identity Provider. The IdP only verifies <em>who</em> the person is; Kwirth still decides <em>whether</em> they can enter and <em>what</em> they can access. A user must already exist in Kwirth and be bound to the IdP they use — there is no auto-provisioning.</p>

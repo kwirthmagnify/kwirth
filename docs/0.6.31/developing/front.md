@@ -121,6 +121,52 @@ interface IChannelObject {
 
 As you may see, `metricsList`, `accessString`, `webSocket` and some others are optional — they depend on the above mentioned `requirements` object.
 
+The core also fills in these, whatever your requirements. They are optional because an older core does not send them:
+
+| Member | What it is | Since common-front |
+|---|---|---|
+| `kwirthVersion` | The version of the kwirth this tab is **connected to**: its cluster's | — |
+| `appVersion` | The version of the kwirth **application** in use (the web page, the desktop). It can be another than `kwirthVersion`: show both when they differ | 0.5.100 |
+| `isDesktop`, `isFullscreen` | Whether kwirth is the desktop app, and whether this tab is in full screen | — |
+| `enterFullscreen()` | Puts this tab in full screen, for a channel that draws its own button. Disable the button when it is missing | 0.5.86 |
+| `exitFullscreen()` | Goes back from full screen | — |
+
+## The bar in full screen
+
+In full screen the core hides its tab bar, and with it the only thing that said what the tab is and which cluster it shows. **`ChannelAppBar`** (common-front 0.5.94) brings that back: your icon and name, the cluster's name and its URL.
+
+```tsx
+<>
+    <ChannelAppBar channelObject={channelObject} icon={<MyIcon />} name='My channel' />
+    <Box>{/* your content, measuring its own height */}</Box>
+</>
+```
+
+- **Draw it always, first of all.** Outside full screen it draws nothing.
+- **Keep it outside the box that measures its height.** That box then fills what is left, with nothing to subtract by hand.
+- `menu` (0.5.95) puts your menu's button before the icon, and `children` whatever you want between the name and the URL.
+
+## Dialogs
+
+**`KwirthDialog`** (common-front 0.5.88) is the standard dialog. It draws the frame, the title and the buttons; you only put the body.
+
+```tsx
+<KwirthDialog open={open} kind={EDialogKind.SAVE} title='My settings' width={700} height={500}
+    dirty={dirty} saveDisabled={!valid} error={error} onSave={save} onClose={close}>
+    <DialogContent>{/* your fields */}</DialogContent>
+</KwirthDialog>
+```
+
+| `kind` | Buttons | For |
+|---|---|---|
+| `EDialogKind.CLOSE` | **Close** | showing something |
+| `EDialogKind.SAVE` | **Save** / **Cancel** | editing something |
+| `EDialogKind.ACTION` (0.5.92) | your own (`actionLabel`, `onAction`) / **Cancel** | doing something: *Promote*, *Create*… |
+
+In a `SAVE` dialog you say whether anything changed (`dirty`) and the dialog does the rest: **Save** lights up only then, the title says *unsaved changes*, and **Cancel** asks *Discard your changes?* before losing them.
+
+The size (`width`, `height`) is **fixed**, so the dialog does not jump when its content changes. `error` is shown next to the buttons, where the content's scroll cannot hide it, and `actions` adds buttons of your own on the left.
+
 ## Tables
 
 Every table in Kwirth behaves the same way, and `@kwirthmagnify/kwirth-common-front` gives you the parts:
@@ -132,9 +178,31 @@ Every table in Kwirth behaves the same way, and `@kwirthmagnify/kwirth-common-fr
 | `filterRows(rows, filter, texts)` | Keeps the rows any of whose texts contains the filter, ignoring case and the spaces around it |
 | `rowCountLabel(shown, total)` | The count's text, if you need it somewhere else |
 
-Your component still owns the rows, the sort, the column widths and the filter text. The components only draw and report.
+### The short way: `useStandardTable`
 
-Each table is built in the same order:
+**`useStandardTable`** (common-front 0.5.96) keeps the filter, the sort and the column widths for you. You draw the toolbar and the rows:
+
+```tsx
+const { shown, header, filter, setFilter } = useStandardTable(
+    pods,                                   // the rows
+    p => [p.name, p.namespace],             // what the filter searches: what the cells show
+    'name',                                 // sorted by this column at first
+    { namespace: 160, restarts: 100 },      // widths; leave ONE column out, it takes the rest
+    'pods'                                  // prefix of the header cells' test ids
+)
+```
+
+`shown` are the rows to draw, already filtered and sorted. `header('name', 'Name')` is the header cell of a column, and `filter` and `setFilter` go to the `TableToolbar`.
+
+- **A column sorts by its field.** If it shows something else — a label, a total — pass `sortValue(row, column)` with the value to compare.
+- **Columns that are no field** can have names of their own, such as an enum's (0.5.97). `sortValue` is then required.
+- Text sorts in **natural order**, so `pod-9` goes before `pod-10`. Empty values go first.
+
+### By hand
+
+Without the hook, your component owns the rows, the sort, the column widths and the filter text. The components only draw and report.
+
+Each table is built in the same order (with the hook, points 1 to 3 are already done):
 
 1. **Keep the filter text and pass it to `TableToolbar`**, along with how many rows the table has (`total`) and how many are on screen (`shown`).
 2. **Filter the rows with `filterRows`, then sort them.** `texts(row)` returns what the row's cells **show**: labels and formatted values, not enum values or epoch numbers. That way, typing what the user reads finds it.

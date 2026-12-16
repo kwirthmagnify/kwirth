@@ -1,6 +1,6 @@
 # Plugins (channels)
 
-**Channels** are the features users open in the [resource selector](../../user/04-selecting-resources) to observe and operate their clusters — Log, Metrics, Alert, Ops and so on. Every channel is a **plugin** you install or remove, except **Magnify**, which is **built-in** and ships with the kwirth core.
+**Channels** are the features users open in the [resource selector](../../user/04-selecting-resources) to observe and operate their clusters — Log, Metrics, Alert, Ops and so on. Every channel is a **plugin** you install, update or remove. Some already come installed: which ones depends on the [image](../../admin/01-deployment#the-image-what-comes-inside) you run.
 
 ## Managing channel plugins
 
@@ -25,7 +25,8 @@ Each card shows the plugin's **name**, **version**, a short **description** and 
 | 🖥️ [Ops](ops) | Operations: shell, restart, inspect | plugin |
 | 📁 [Fileman](fileman) | Browse container filesystems and volumes | plugin |
 | 🛡️ [Trivy](trivy) | Vulnerability scanning | plugin |
-| 🔍 [Magnify](magnify) | Full cluster management (Lens/K9s-style) | built-in |
+| 🔍 [Magnify](magnify) | Full cluster management (Lens/K9s-style) | plugin |
+| 🩺 [Status](status) | What this kwirth has inside and how it is doing: extensions, routes, databases, its own log | plugin |
 | 🌳 [Topology](topology) | Interactive 3D cluster topology | plugin |
 | ✨ [Pinocchio](pinocchio) | AI/LLM analysis of Kubernetes events | plugin |
 | 🔎 [Censor](censor) | LLM-assisted log noise filtering | plugin |

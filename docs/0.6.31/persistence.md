@@ -216,7 +216,8 @@ The core reads the SQL server from environment variables at startup:
 > other out, federation takes them for one Kwirth, and the extensions mix their per-cluster data. Give the second
 > one its own `KWIRTH_INSTALLATION_ID`, its own namespace (its own store) and, on a shared Postgres, its own
 > `KWIRTH_SQL_DATABASE_PREFIX`. Never change the identity of an installation already in use: its data and its
-> federation hang on it.
+> federation hang on it. With Helm they are `kwirth.config.installationId` and `kwirth.sql.databasePrefix` — see
+> [A second kwirth on the same cluster](/0.6.31/guide/admin/01-deployment?id=a-second-kwirth-on-the-same-cluster).
 
 !> **Those defaults describe a Postgres running on the same machine as kwirth**, which is the case when you
 launch kwirth locally for development, and almost never the case anywhere else. In **Kubernetes**,
@@ -234,6 +235,20 @@ database is not enough. If you cannot grant that, no extension will be able to p
 ?> **Nothing connects at startup.** The settings are only recorded. The first connection is opened when an
 extension actually asks for its database, so a wrong host or a Postgres that is not up yet does not stop
 kwirth from starting — it surfaces as an error in that extension, when it is first used.
+
+### Collation version mismatch
+
+The PostgreSQL error `template database "template1" has a collation version mismatch` appears when the server's **system libraries change under data that already existed** —
+typically, a new Postgres image over the same volume. PostgreSQL then refuses to create databases from its
+default template, `template1`, and every extension that needed a new one failed with it.
+
+Kwirth now creates its databases from **`template0`**, which that check does not apply to, so it works on such a
+server **without altering anything in it** — which matters when other applications use it too. It has been tested
+with PostgreSQL 16, 17 and 18. Databases that already exist are not touched.
+
+You may still see PostgreSQL's own *warning* about the databases that were there before. It is about their
+text indexes, which were sorted by the old library; whoever administers the server decides when to rebuild them
+(`REINDEX DATABASE` and then `ALTER DATABASE … REFRESH COLLATION VERSION`).
 
 ### Deploying Postgres with hostPath
 

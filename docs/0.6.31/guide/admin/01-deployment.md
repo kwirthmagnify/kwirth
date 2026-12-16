@@ -56,13 +56,39 @@ Anything missing can still be installed at runtime from the marketplace (see [Ex
 |---|---|---|
 | `kwirth.config.masterkey` | Key that **signs the access keys** (and encrypts a filesystem store). Empty generates a random one on the first install and keeps it across upgrades. | generated |
 | `kwirth.config.rootpath` | Path kwirth is served under | `/kwirth` |
-| `kwirth.config.channelMagnify` | The only core channel; follows the mode when unset | on (off in `zero`) |
 | `kwirth.image.tag` | Image tag (and with it, the variant) | the chart's `appVersion` |
 | `kwirth.ingress.*` | Ingress (`nginx` / `agic`), hostname and TLS | disabled |
+| `kwirth.sql.*` | The PostgreSQL server for the extensions that keep their data in a database (see [Persistence](/0.6.31/persistence)) | disabled |
+| `kwirth.config.installationId` | Who this kwirth is. Only for a **second** kwirth on the same cluster, see below | the cluster's own id |
+| `kwirth.sql.databasePrefix` | Prefix of the extensions' databases. Only when two kwirths share **one** PostgreSQL server, see below | `kwirth_` |
 
 Every value is documented in the chart's [README](https://github.com/kwirthmagnify/kwirth/tree/master/deploy/kubernetes/helm).
 
-> **Channels are plugins.** Log, Metrics, Alert, Ops, Trivy, Fileman and the rest are **plugins**, not Helm flags: install them from the plugin management UI (see [Extending kwirth](08-extending-kwirth)), or run an image that already carries them.
+> **Channels are plugins.** Log, Metrics, Alert, Magnify, Ops, Trivy, Fileman and the rest are **plugins**, not Helm flags: install them from the plugin management UI (see [Extending kwirth](08-extending-kwirth)), or run an image that already carries them.
+
+### A second kwirth on the same cluster
+
+A test kwirth next to the main one needs to be told apart from it. By default a kwirth takes its identity from
+the **cluster** (the uid of the `kube-system` namespace), so two on one cluster would be *the same kwirth* for
+the routers, for federation and for the data the extensions keep per cluster. Since chart **0.4.0** you give the
+second one an identity of its own:
+
+```bash
+helm install kwirth-test kwirth/kwirth -n kwirth-test --create-namespace \
+  --set kwirth.config.installationId=$(uuidgen)
+```
+
+- **Its own namespace** keeps its configuration apart: users, keys and extensions.
+- **`kwirth.config.installationId`** is its identity. Any unique text works; a UUID is the simplest. Pass the
+  **same value on every upgrade**.
+- **`kwirth.sql.databasePrefix`**, only if both use the **same PostgreSQL server**: with `kwirthtest_`, the
+  names of all the second one's databases start with `kwirthtest_`, and it never opens the main one's.
+
+> ⚠️ **Never change either of them on a kwirth already in use.** Its data and its federation hang on the
+> identity, and with another prefix it finds new, empty databases — the old ones stay there, under their old name.
+
+Without Helm they are the environment variables `KWIRTH_INSTALLATION_ID` and `KWIRTH_SQL_DATABASE_PREFIX`; see
+[Persistence](/0.6.31/persistence).
 
 ## Kubernetes with manifests
 
@@ -180,7 +206,36 @@ Key command-line options include `--port`, `--rootpath`, `--masterkey`, `--metri
 
 ## Desktop
 
-Download the installer for **Windows, macOS or Linux** from the [Releases page](https://github.com/kwirthmagnify/kwirth/releases). On launch, a **context selector** lets you choose which cluster to connect to (LOCAL = contexts in your `kubeconfig`; REMOTE = clusters reachable through a kwirth server). In this mode the source cluster appears as **`inDesktop`** (see [Selecting what to observe](../user/04-selecting-resources)).
+Download the app for **Windows or Linux** from the [Releases page](https://github.com/kwirthmagnify/kwirth/releases). There are two builds, with the same features:
+
+| Build | Windows | Linux |
+|---|---|---|
+| **Electron** | `.exe` | `.AppImage` |
+| **Tauri** — smaller and lighter | `.msi` | `.deb`, `.AppImage` |
+
+### Upgrading the desktop app
+
+**Tauri:** install the new `.deb` or `.msi` and it replaces the one you have.
+
+> ⚠️ **If you have 0.6.145 or earlier, uninstall it first — this once.** Up to that version each release was a
+> *different* package writing the same files, so on Linux the next one fails with *"trying to overwrite
+> '/usr/bin/kwirth-backend'"*. Find its name and remove it, then install the new one:
+>
+> ```bash
+> dpkg -l | grep kwirth-magnify
+> sudo apt remove kwirth-magnify-0-6-145-t
+> ```
+>
+> On Windows, remove it from *Installed apps*.
+
+An **AppImage** is a single file: download the new one and delete the old.
+
+The version in the splash screen is the **app's**. The kwirth you connect to has its own, and they can differ:
+Magnify's **About** shows both (see [Two versions in About](../extensions/plugins/magnify#two-versions-in-about)).
+
+### Choosing what to connect to
+
+On launch, a **context selector** lets you choose which cluster to connect to (LOCAL = contexts in your `kubeconfig`; REMOTE = clusters reachable through a kwirth server). In this mode the source cluster appears as **`inDesktop`** (see [Selecting what to observe](../user/04-selecting-resources)).
 
 ## Publishing and access
 

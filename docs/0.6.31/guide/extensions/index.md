@@ -8,7 +8,7 @@ This part is a **reference for every extension**, grouped by type. Each entry ex
 
 ## Plugins (channels)
 
-The channels users work with. All are **plugins** you can install or remove, except **Magnify**, the **built-in** channel that ships with the kwirth core.
+The channels users work with. All are **plugins** you can install, update or remove, **Magnify** included: it stopped being part of the core, and the `-full` image and the desktop app bring it installed.
 
 - 📄 [Log](plugins/log) — real-time log streaming.
 - 📊 [Metrics](plugins/metrics) — live CPU/memory/network/IO metrics.
@@ -16,19 +16,20 @@ The channels users work with. All are **plugins** you can install or remove, exc
 - 🖥️ [Ops](plugins/ops) — day-to-day operations (shell, restart, inspect).
 - 📁 [Fileman](plugins/fileman) — browse container filesystems and volumes.
 - 🛡️ [Trivy](plugins/trivy) — vulnerability scanning.
-- 🔍 [Magnify](plugins/magnify) — full cluster management (Lens/K9s-style). *(built-in)*
+- 🔍 [Magnify](plugins/magnify) — full cluster management (Lens/K9s-style).
 - 🌳 [Topology](plugins/topology) — interactive 3D cluster topology.
 - ✨ [Pinocchio](plugins/pinocchio) — AI/LLM analysis of Kubernetes events.
 - 🔎 [Censor](plugins/censor) — LLM-assisted log noise filtering.
 - 💬 [mIRC](plugins/mirc) — cross-cluster direct messaging between users.
 - 📰 [News](plugins/news) — RSS news feed reader (demo).
 - 🧪 [Echo](plugins/echo) — reference/demo channel for plugin authors.
+- 🩺 [Status](plugins/status) — the state of Kwirth itself.
 - 🧩 [Provider Debug](plugins/provider-debug) — inspect the raw events a running provider emits.
 - 🧩 [Sender Debug](plugins/sender-debug) — send a message by hand through a sender and read what it answered.
 
 ## [Providers (data sources)](providers/index)
 
-Feed data into channels. Built-in: **Events**. Installable: **[Metrics](providers/metrics)**, **Business**, **Tick**, **Validating**, **Kafka**, **OpenTelemetry**, **Syslog**, **HTTP Pull-Push**, **Trivy**, **Sample**. → **[Providers manual](providers/index)**
+Feed data into channels. Built-in: **Events**. Installable: **[Metrics](providers/metrics)**, **[Business](providers/business)**, **Tick**, **Validating**, **Kafka**, **OpenTelemetry**, **Syslog**, **HTTP Pull-Push**, **Trivy**, **Sample**. → **[Providers manual](providers/index)**
 
 ## [Senders (output destinations)](senders/index)
 
@@ -64,7 +65,7 @@ Packaged groups of **tools** an LLM can call from an AI-enabled channel. Bundled
 
 ## [DCEs (dynamic core extensions)](dces/index)
 
-Shared **objects** kwirth instantiates **once** and other extensions consume by id: code common to several extensions that does not belong in the core — a suite's icon set, a client, a cache. A consumer declares `{ "extensionType": "dce", "id": "<id>", "minVersion": "<version>" }` in its `requiresExtension`; kwirth refuses to install it without the DCE, and refuses to remove a DCE somebody requires. Bundled: **[Sample](dces/sample)**, a shared counter to see the machinery work. → **[DCEs manual](dces/index)**
+Shared **objects** kwirth instantiates **once** and other extensions consume by id: code common to several extensions that does not belong in the core — a suite's icon set, a client, a cache. A consumer declares `{ "extensionType": "dce", "id": "<id>", "minVersion": "<version>" }` in its `requiresExtension`; kwirth refuses to install it without the DCE, and refuses to remove a DCE somebody requires. Available, among others: **[PDF](dces/pdf)**, **[Three.js](dces/three)** and **[Swagger UI](dces/swagger-ui)**, libraries shared by the extensions that need them, and **[Sample](dces/sample)**, a shared counter to see the machinery work. → **[DCEs manual](dces/index)**
 
 ## [Routers (reach a cluster with no direct path)](routers/index)
 

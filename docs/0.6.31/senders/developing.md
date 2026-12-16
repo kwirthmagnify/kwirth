@@ -58,6 +58,43 @@ async startProvider(): Promise<void> {
 }
 ```
 
+## Sending an HTML rendition
+
+`body` is always the message in **plain text**. A message can also carry the same content in other formats,
+in `alternatives`, for the senders that know how to use them:
+
+```typescript
+import { ESenderMime } from '@kwirthmagnify/kwirth-common'
+
+await this.bco.senders?.send('email-smtp', 'alerts', {
+    level: 'warning',
+    subject: 'Disk almost full',
+    body: 'Volume data-0 is at 91%.',
+    alternatives: [
+        { mime: ESenderMime.HTML, content: '<p>Volume <b>data-0</b> is at <b>91%</b>.</p>' }
+    ]
+})
+```
+
+| `mime` | value |
+|---|---|
+| `ESenderMime.HTML` | `text/html` |
+| `ESenderMime.MARKDOWN` | `text/markdown` |
+
+- **Always fill in `body`.** A sender that knows none of the formats you offer ignores them and delivers the
+  body: the console, a file or a chat message never show tags.
+- **Escape what you did not write.** A log line or a resource name that goes into the HTML has to be escaped
+  by whoever builds it; the sender delivers it as it arrives.
+- The two email senders use the HTML one: see [SMTP](reference/email-smtp) and [Resend](reference/email-resend).
+
+In your own sender, look for the format you can deliver and fall back to the body:
+
+```typescript
+const html = message.alternatives?.find(a => a.mime === ESenderMime.HTML)?.content
+```
+
+(`kwirth-common` 0.5.98.)
+
 ## Developing your own sender
 
 1. Create a new package (e.g. `senders/slack/`).

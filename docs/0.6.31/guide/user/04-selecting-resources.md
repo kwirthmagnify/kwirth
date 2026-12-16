@@ -23,7 +23,7 @@ There is always **one special entry** representing the cluster you are actually 
 | Name | When you see it | Meaning |
 |---|---|---|
 | **`inCluster`** | kwirth is **deployed inside a Kubernetes cluster** (as a pod). | The source cluster is the very cluster kwirth lives in — the one you pointed your browser at. |
-| **`inDesktop`** | kwirth is running as a **desktop application** (Windows/Mac/Linux app). | The source cluster is the local cluster the desktop app is configured to talk to (via your kubeconfig). |
+| **`inDesktop`** | kwirth is running as a **desktop application** (Windows/Linux app). | The source cluster is the local cluster the desktop app is configured to talk to (via your kubeconfig). |
 
 This source entry is **special**: it is always present, it is the one you are guaranteed to reach, and — unlike the clusters you add yourself — you **cannot rename or delete it** from cluster management.
 

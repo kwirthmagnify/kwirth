@@ -5,7 +5,7 @@ This section covers everything you need to build kwirth from source, for each su
 Kwirth can be built and distributed in several forms:
 
 - **Docker image** — the standard Kubernetes deployment artifact.
-- **Tauri desktop application** — the recommended desktop experience (Windows, Linux, Mac).
+- **Tauri desktop application** — the recommended desktop experience (Windows and Linux).
 - **Electron desktop application** — alternative desktop build.
 
 Each subsection describes the specific prerequisites and steps for the corresponding build target.

@@ -17,7 +17,7 @@ In the very first versions of kwirth, we stylized an old photograph of Niklaus W
 Starting with kwirth 0.5.21, we launched **Magnify**, which has, in fact, a double meaning:
 
   - **Magnify channel**: A specific kwirth channel for managing Kubernetes clusters, going beyond just observability.
-  - **kwirth Magnify**: The desktop version of kwirth, which you can install on your own Windows, macOS, or Linux machine, just as you would do with Lens, K9s, or Headlamp.
+  - **kwirth Magnify**: The desktop version of kwirth, which you can install on your own Windows or Linux machine, just as you would do with Lens, K9s, or Headlamp.
 
 At the same time we introduced a new logo: a stylized, capitalized 'K' in the **Roy Lichtenstein** style. Why? We love pop-art, and the pieces Lichtenstein created look like watching a comic through a magnifier. Therefore, our *Lichtensteinized* 'K' is from now on the new kwirth logo.
 

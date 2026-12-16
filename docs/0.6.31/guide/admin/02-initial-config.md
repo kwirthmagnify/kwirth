@@ -105,7 +105,14 @@ Changes apply **immediately**, with no restart — which is the point, because t
 
 Several channels use an LLM — Pinocchio analyses workloads with one, Censor reads logs with one, Agora answers with one. They do not each carry their own: kwirth holds the **providers** (☰ → *AI providers*) and the **models** (☰ → *AI models*) once, and every channel uses those.
 
-A **provider** is an account with an LLM vendor: its type, its API key, and — for OpenAI-compatible endpoints — its base URL. A **model** points at one of those providers and adds the model id, the temperature and, optionally, what a million tokens cost in and out.
+A **provider** is an account with an LLM vendor: its type, its API key, and — for OpenAI-compatible endpoints — its base URL. A **model** points at one of those providers and adds the model id and, optionally, the temperature and what a million tokens cost in and out.
+
+Both dialogs let you check the entry before relying on it, from here and from any extension that opens them (Pinocchio, Censor…):
+
+- **Load models**, in *AI providers*, asks the vendor which models your key can use.
+- **Test**, in *AI models*, makes one real call to the model with what is on screen, and says whether it answered. It needs a provider and a model id, nothing else.
+
+**Leave the temperature empty unless you have a reason to set it.** Empty, kwirth sends none and the model uses its own. Some models, the reasoning ones above all, do not take a temperature: give them one and the AI library drops it, and the log says which setting was dropped and why. A **0** is a temperature, not an empty field.
 
 #### Putting a ceiling on the spending
 

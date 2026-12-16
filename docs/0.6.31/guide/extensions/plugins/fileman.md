@@ -63,6 +63,15 @@ At the container level and below, the toolbar exposes **New Folder** and **Uploa
 | **View file** | Open the file **read-only** (see below). |
 | **Edit file** | Open the file in an **editable** viewer (see below). |
 
+### Symbolic links
+
+A **symbolic link is handled as what it points to** (since `fileman@0.2.32`): a link to a file can be viewed, edited and downloaded, and a link to a folder can be opened and downloaded, with the size and date of its target. Containers are full of them: `/etc/os-release` is usually a link to `/usr/lib/os-release`, and `/bin` a link to `/usr/bin`.
+
+- **Editing a link changes the file it points to.**
+- A **broken link** — its target does not exist — stays in the list as a link, and cannot be opened.
+
+> Before that version a link was neither a file nor a folder for Fileman, so its menu had no **View file** or **Edit file**. If you still miss them, check the version installed in the kwirth **you are connected to**: with the desktop app or a remote cluster, the plugins are that kwirth's, not yours.
+
 ## Transferring, copying and moving
 
 Fileman moves data in every direction — in, out, and between containers.

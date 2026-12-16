@@ -1,7 +1,7 @@
 # 🔍 Magnify (plugin)
 
-> **Type:** Channel — **built-in** (ships with the kwirth core)<br>
-> **Package:** built-in (no install needed)<br>
+> **Type:** Plugin (channel)<br>
+> **Package:** `@kwirthmagnify/kwirth-plugin-magnify`<br>
 > **Icon:** 🔍
 
 ## Overview
@@ -27,6 +27,8 @@ On top of that live stream it adds:
 ## Starting Magnify
 
 It needs **no configuration**. Put **any** resource in the selector (it doesn't matter which), set **Channel = `magnify`**, **ADD**, then **gear ⚙ → Start**. The cluster overview appears and fills in within milliseconds.
+
+**To give it the whole screen**, press **Full screen**, at the top right of its bar (since `0.3.6`): kwirth's own bars go away, and Magnify's full-screen bar has the way back. It is the same as the tab menu's *Full screen*. The button is not in the desktop app, where Magnify already fills the window.
 
 ## Permissions
 
@@ -238,9 +240,22 @@ Magnify has its **own Preferences** panel (left nav **Preferences**). It's an ac
 | **Debug** | Inspect the client: **Files collection** (object cache size), **Metrics names**, **Channel object**, and **Message tracing** (log received messages to console), with **RELOAD** / **SHOW**. |
 | **Extensions** | A **MANAGE** shortcut that opens the **Plugins / Providers / Senders** managers — so you can manage extensions **without leaving Magnify**. |
 
+### Two versions in About
+
+**Preferences → Display → About** can show two versions (since `0.3.9`):
+
+| Line | What it is |
+|---|---|
+| **VERSION** | the kwirth **application** you are using: the web page you opened, or the desktop app |
+| **CONNECTED KWIRTH** | the kwirth of the **cluster** you are connected to. It is there only when it is another version |
+
+They differ when you reach a cluster through **its own** kwirth: a desktop just upgraded, connected to a kwirth inside the cluster that is still on an older version, shows both. Before, only the connected one was shown, as if the upgrade had not worked.
+
+> **The plugins come from the kwirth you are connected to**, Magnify included. If About shows a single version and you expected two, that kwirth has a Magnify older than `0.3.9`: update it there. A kwirth application older than this field also shows one, the connected kwirth's.
+
 ## Editors, validation, search & CRDs
 
-- **Editors** — open any object's manifest, edit, and apply changes online.
+- **Editors** — open any object's manifest, edit, and apply changes online. Searching inside the editor (`Ctrl`/`Cmd`+`F`) scrolls to each match.
 - **Cluster validation** — Magnify surfaces inconsistencies/errors/warnings detected across your artifacts (a validation ribbon on the overview).
 - **Full-text search** — search across all Kubernetes artifacts, not just logs.
 - **CRDs** — browse and manage your Custom Resource Definitions and their instances under **Custom**.
@@ -251,7 +266,7 @@ The **desktop** app is built for local work like Lens/K9s/Headlamp: instead of c
 
 ## Admin guide
 
-- **Built-in:** ships with the core; enable/disable at deploy (Helm `channelMagnify`, External `--channelmagnify`). Nothing to install in *Manage extensions*.
+- **Install / update / remove:** **☰ → Manage extensions → Plugins** → **Magnify**, like any other plugin. It already comes installed in the `-full` image (the plain image tag and `latest`) and in the desktop.
 - **Metrics:** the consumption charts and the Metrics windows need the **[Metrics provider](../providers/metrics)** (and the windows, the [Metrics](metrics) plugin). Both come in the `-readonly` / `-full` images and the desktop.
 - **Events:** the recent cluster events, and the events of an object in its details, need the **[Events provider](../providers/events)**. It comes in the `-readonly` / `-full` images and the desktop.
 - **Permissions:** because Magnify can do *everything*, it honours the full scope model — browsing needs read/streaming scopes; restarting/deleting needs `ops$restart`, and cluster-level mutations need `cluster` on the target objects. Grant Magnify power deliberately (see [Security & permissions](../../admin/04-security-and-permissions)).

@@ -70,6 +70,10 @@ A provider has two separate fields, and the distinction matters:
 
 Each LLM entry has an **LLM ID** (the name you pick later in triggers and the Playground), a **Provider** (one of the ones you registered above, by its *Name*), a **Model ID** — free text, the provider's own model identifier, e.g. `gemini-2.5-flash` or `glm-5.2` — a **temperature**, and its **input/output cost per million tokens** (used to compute the cost figures you saw in Censor's performance dashboard). By default it **uses the provider's API key**, or you can enter a **specific key** for that model. Manage entries with **New / Remove / Add**.
 
+**The temperature can be empty**, and it is the best choice for models that take none, such as the reasoning ones: kwirth then sends no temperature and the model uses its own.
+
+**Test** makes one real call to the model with what is on screen and tells you whether it answered. It is available as soon as there is a provider and a model ID.
+
 **Costs are per model, always editable.** Within one provider — and on one key — each model costs a
 different amount, so the price belongs to the model and not to the credential. Leave a cost **empty** and
 the model is charged at its provider's **Default model costs**: the field shows what it is about to

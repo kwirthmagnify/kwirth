@@ -133,7 +133,7 @@ Once installed, you can access kwirth directly and easily from a browser at: htt
 
 Depending on the options you used when starting kwirth External you may need to change the port or access a specific path, for example: http://localhost:3885/kwirth.
 
-Please review configuration and start options [here](./installation?id=Docker%20&%20External).
+Please review configuration and start options [here](./installation?id=docker-kwirth-in-your-local-docker-environment).
 
 ## Extend kwirth
 
@@ -156,7 +156,7 @@ On January 1 2024, **Niklaus Wirth** — the legendary computer scientist behind
 Starting with kwirth 0.5.21, **Magnify** was introduced with a double meaning:
 
 - **Magnify channel** — a kwirth channel for managing Kubernetes clusters beyond plain observability.
-- **kwirth Magnify** — the desktop edition of kwirth (Windows, macOS, Linux), on par with Lens, K9s, or Headlamp.
+- **kwirth Magnify** — the desktop edition of kwirth (Windows and Linux), on par with Lens, K9s, or Headlamp.
 
 At the same time, a new logo arrived: a stylized **'K'** in the **Roy Lichtenstein** pop-art style. The connection is deliberate — Lichtenstein used the *Ben-Day dots* technique. Look at a comic with a magnifying glass and you don't see solid colors; you see a matrix of dots the eye reads as a whole. Kwirth works the same way: it takes the individual "dots" of Kubernetes (logs, metrics, events) and magnifies them into a bold, clear, actionable view.
 

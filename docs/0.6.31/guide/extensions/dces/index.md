@@ -104,6 +104,9 @@ And `packs/create-pack.mjs` takes `--include dce:my-icons`, reading from `dces/m
 | [XYFlow](xyflow) | React Flow and elk, for the extensions that draw graphs |
 | [File Manager](file-manager) | the file browser's library, for the extensions that draw a file tree |
 | [SSH](ssh) | an SSH client: run a command on another machine, Linux or Windows, and copy files over SFTP |
+| [PDF](pdf) | jsPDF and its tables, for the extensions that let the user download a PDF |
+| [Three.js](three) | the three.js 3D library, for the extensions that draw in three dimensions |
+| [Swagger UI](swagger-ui) | the page to read and try an HTTP API, for the extensions that publish one |
 
 ## Writing your own
 

@@ -29,14 +29,14 @@ Add these from **☰ → Manage extensions → Providers**:
 |---|---|---|
 | **[Events](events)** | Every **change in the Kubernetes API** (an object added, modified or deleted) and the cluster's own **event log**, to the channels subscribed to it. | Feeds Magnify, Topology, Censor, Pinocchio… Comes installed in the `-readonly` / `-full` images and the desktop. |
 | **[Metrics](metrics)** | Cluster-wide **resource metrics** read from every node's kubelet/cAdvisor on a configurable interval — no Prometheus. | Feeds Metrics, Magnify, Alert… Comes installed in the `-readonly` / `-full` images and the desktop. |
-| **Business** | External **business data** ingested via HTTP `POST`, routed to channels by **space / type**. | Consumed by Alert, Censor, Pinocchio. |
+| **[Business](business)** | External **business data** ingested via HTTP `POST`, routed to channels by **space / type**. | Consumed by Censor, Pinocchio. |
 | **[Tick](tick)** | Fires a **heartbeat** every few seconds. | Great for testing channel subscriptions; no real config. |
 | **[Validating](validating)** | Emits an event whenever the Kubernetes API calls a **Validating webhook** — lets kwirth observe admission decisions. | Register it as a validating webhook target. |
 | **[Kafka](kafka)** | Connects to one or more **Kafka** broker sets and distributes topic messages to channels using the same **space/type** routing as Business. | Broker list, topics, credentials. |
 | **[OpenTelemetry](otel)** | Turns kwirth into an **OTLP/HTTP receiver** — any OTel-instrumented service can push **traces, metrics and logs** straight to kwirth. | OTLP endpoint/port. |
 | **[Syslog](syslog)** | Receives **syslog** messages and streams them into channels. | Listen protocol/port, framing, relay. |
 | **[HTTP Pull-Push](http-pull-push)** | **Polls** remote HTTP endpoints on a schedule and pushes each result to the subscribed channels — for sources that cannot push to you. | Per connection: url, interval, auth, timeout. |
-| **[Trivy](trivy)** | Watches the **Trivy Operator** CRDs and streams vulnerability / config-audit / secret findings. | Backs the **[Trivy](../plugins/trivy)** channel. |
+| **[Trivy](trivy)** | Watches the **Trivy Operator** CRDs and streams vulnerability / config-audit / secret findings. Installs, upgrades and removes the operator. | Backs the **[Trivy](../plugins/trivy)** channel. |
 | **[Sample](sample)** | Reference implementation for **provider developers**. | Starting point for custom providers. |
 
 *(Each provider's exhaustive configuration lives in the reference [Provider reference](/0.6.31/providers/reference/index).)*
@@ -63,7 +63,7 @@ Install a new provider from the **Install provider** field at the bottom (paste 
 ## Admin guide
 
 - **Install / enable / remove:** all providers are managed from **☰ → Manage extensions → Providers**, using the common flow described in [Extending kwirth](../../admin/08-extending-kwirth).
-- **Configuration:** providers that talk to external systems (**Syslog**, **Kafka**, **OpenTelemetry**, **Business**) expose their connection settings behind the card's **gear**; **Events** and **Metrics** need no configuration at all.
+- **Configuration:** providers that talk to external systems (**Syslog**, **Kafka**, **OpenTelemetry**) expose their connection settings behind the card's **gear**; **Events**, **Metrics** and **Business** need no configuration at all.
 - **Security:** a provider can bring **external, untrusted data** into kwirth — treat provider endpoints (Business `POST`, OTLP, Syslog) like any ingress and protect them accordingly.
 
 ## Notes

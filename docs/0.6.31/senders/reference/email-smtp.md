@@ -15,3 +15,7 @@ Config reference (`ISmtpSenderConfig`):
 | `from` | `string` | ✓ | Sender address |
 | `to` | `string \| string[]` | ✓ | Default recipient(s) |
 | `subject` | `string` | — | Default subject |
+
+## HTML and plain text
+
+If the message carries an `ESenderMime.HTML` rendition in `alternatives`, it is sent as the email's HTML with `body` as its text part. Otherwise the email is plain text: `[LEVEL] body`. See [Sending an HTML rendition](../developing?id=sending-an-html-rendition).

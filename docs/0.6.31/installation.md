@@ -25,7 +25,6 @@ Installation can be tailored by changing some kwirth installation options:
 
 | Option             | Description | Type | Value  |Default value |
 | -                  | -           | -    |-       |-             |
-| channelMagnify     | Enables/Disables Magnify, the only core channel (Metrics and the rest are plugins) | string | true/false  | true  |
 | mode               | `normal` lets kwirth change the cluster; `readonly` gives it `get`/`list`/`watch` and nothing else; `zero` grants nothing at all | string | normal / readonly / zero | normal |
 | rootpath           | It's the path where kwirth will be served | string | any URL Path | /kwirth  |
 | masterkey          | The key that signs the access keys sent to clients. **Empty generates one** and keeps it across upgrades | string | any string | *(generated)*  |
@@ -42,7 +41,7 @@ Installation can be tailored by changing some kwirth installation options:
 | ingress.hostname   | Name of the host in ithe Ingress | string | - | - |
 | store              | Storage backend: `etcd` (K8s Secrets/ConfigMaps) or a filesystem path | string | `etcd` / `/mnt/data` | etcd |
 
-?> Log, Ops, Trivy, Fileman, Echo and other observability capabilities are now loaded as **plugins**. Use the plugin management UI or `kwirth-dev.json` to install them — no Helm option is needed.
+?> Magnify, Log, Ops, Trivy, Fileman, Echo and other observability capabilities are now loaded as **plugins**. Use the plugin management UI or `kwirth-dev.json` to install them — no Helm option is needed.
 
 !> **Read the notes Helm prints, before you close the terminal.** The chart generates the first admin's password and shows it there, and that is the only place it appears in the clear. Until somebody logs in you can still read it out of the `kwirth-users` Secret — the notes print the exact command — and after the first login kwirth has replaced it with a bcrypt hash, which cannot be read back.
 
@@ -65,7 +64,6 @@ A sample 'values.yaml' file could be:
 ```yaml
 kwirth:
   config:
-    channelMagnify: "true"
     rootpath: /kwirth
   image: kwirthmagnify/kwirth:0.6.31
 ```
@@ -421,7 +419,6 @@ Options:
   -ce, --channelecho              Channel ECHO (default: true)
   -co, --channelops               Channel OPS (default: true)
   -ct, --channeltrivy             Channel TRIVY (default: true)
-  -cy, --channelmagnify           Channel MAGNIFY (default: true)
   -cp, --channelpinocchio         Channel PINOCCHIO (default: true)
   -v, --version                   Display version number
   -h, --help                      Display this message
@@ -437,11 +434,12 @@ Create a 1-day API Key and exit (acts like a normal command: creates teh API key
 
 
 ## Desktop: end-user experience
-Get the Desktop experience of kwirth is simple, quick and straightforward. Just got to the [Releases page at our GitHub project](https://github.com/kwirthmagnify/kwirth/releases) and download & install the edition that best suit your needs. There are three flavours:
+Get the Desktop experience of kwirth is simple, quick and straightforward. Just got to the [Releases page at our GitHub project](https://github.com/kwirthmagnify/kwirth/releases) and download & install the edition that best suit your needs. It is available for:
 
-  - Windows application, with two options: direct download and installable setup.
-  - Linux, and AppImage compatible with FUSE.
-  - Mac.
+  - **Windows**: the `.exe` of the Electron build, or the `.msi` of the Tauri build.
+  - **Linux**: an `.AppImage` (it needs FUSE) of either build, or the `.deb` of the Tauri build.
+
+Upgrading from 0.6.145 or earlier takes one extra step, once: see [Upgrading the desktop app](guide/admin/01-deployment?id=upgrading-the-desktop-app).
 
 # Access kwirth
 
@@ -577,7 +575,7 @@ kwirth-external start --front --port 8080 --rootpath /kwith/lovers
 You should be able to access your kwirth External at `http://localhost:8080/kwirth/lovers`
 
 ## Desktop
-Kwirth Desktop is the easiest to access because it has been designed with a specific interface for Desktop users (no matter they come from Windows, Linux or Mac).
+Kwirth Desktop is the easiest to access because it has been designed with a specific interface for Desktop users (no matter they come from Windows or Linux).
 
 When you launch kwirth Magnify, just after showing the splash screen, you will see a 'context selector' dialog where you can decide which cluster to connect to. All context will be shown, and you can filter for viewing just active ones (the ones you can connect now). Active context will refresh automatically as clusters are becoming available or unavailable (by connecting VPN's, or just changing kube API server state). The 'LOCAL' refers to all the contexts available in your local `kubeconfig` file, and REMOTE refers to clusters that can be reached through a kwirth server (no matter it be External, Docker or Kubernetes).
 
