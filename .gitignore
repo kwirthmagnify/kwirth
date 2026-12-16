@@ -98,6 +98,7 @@ kwirth-bundled.json
 /providers/v16/
 /providers/object-mapper/
 /providers/agent-metrics/
+/providers/opcua/
 /senders/datadog/
 /senders/graylog/
 /iria-artifacts/
