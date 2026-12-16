@@ -73,6 +73,29 @@ export interface IRemoteChannelHandle {
     close: () => void                             // closes every connection and stops the retries
 }
 
+/** How the front opened against another Kwirth is doing. Never string literals. */
+export enum ERemoteFrontState {
+    CONNECTING = 'connecting',
+    READY = 'ready',
+    REFUSED = 'refused',            // the remote Kwirth does not take the entry's credential (expired, revoked…)
+    UNREACHABLE = 'unreachable'
+}
+
+/*
+    Kwirth's own front against the cluster of the tab (requirements.remoteFront), for a channel that shows it in an
+    iframe. The channel never sees the remote's credential: it gives the core the iframe, and the core hands the
+    connection over to the front running inside.
+*/
+export interface IRemoteFront {
+    /** The iframe's src. It carries neither the remote's url nor its credential. */
+    url: string
+    /**
+        Connects the iframe, which MUST be sandboxed without 'allow-same-origin': the front inside runs the remote
+        Kwirth's extensions, and refuses to start anywhere else. Returns the function that lets it go.
+    */
+    attach: (frame: HTMLIFrameElement, onState: (state: ERemoteFrontState, detail?: string) => void) => () => void
+}
+
 /*
     What a new tab is made of: the channel, the cluster, the view and the resources it starts on, and the
     tab's name. What the resource selector produces when the user adds a tab, and what `createTab` takes so
@@ -141,7 +164,10 @@ export interface IChannelObject {
     exit?: () => void
     startChannel?: () => void   // starts this tab's channel exactly as the tab menu's Start does (its setup dialog first, when the channel has one)
     stopChannel?: () => void
+    /** Opens one of Kwirth's extension managers. They manage the user's OWN Kwirth, so it is absent on a tab of another cluster. */
     openManager?: (type: EExtensionType) => void
+    /** Kwirth's own front against this tab's cluster. Present when the channel declares requirements.remoteFront. */
+    remoteFront?: IRemoteFront
     metricsList?: Map<string, MetricDefinition>
     isExtensionLicensed?: (type: string, id: string) => boolean
 }
