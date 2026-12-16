@@ -17,6 +17,7 @@ The channels users work with. All are **plugins** you can install, update or rem
 - 📁 [Fileman](plugins/fileman) — browse container filesystems and volumes.
 - 🛡️ [Trivy](plugins/trivy) — vulnerability scanning.
 - 🔍 [Magnify](plugins/magnify) — full cluster management (Lens/K9s-style).
+- 🪟 [Remote](plugins/remote) — the whole of another kwirth in a tab of yours.
 - 🌳 [Topology](plugins/topology) — interactive 3D cluster topology.
 - ✨ [Pinocchio](plugins/pinocchio) — AI/LLM analysis of Kubernetes events.
 - 🔎 [Censor](plugins/censor) — LLM-assisted log noise filtering.

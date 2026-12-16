@@ -64,6 +64,9 @@ export interface IChannelRequirements {
     userSettings: boolean
     palette: boolean
     exit: boolean
+    frontOnly?: boolean
+    keepMounted?: boolean
+    remoteFront?: boolean
 }
 ```
 
@@ -82,6 +85,9 @@ And the meaning of the properties is:
   - `userSettings`, the channel wants to store channel-user specific settings (see Magnify channel).
   - `palette`, the channel wants to be able to change the kwirth theme (see Magnify channel).
   - `exit`, the channel wants to access the `exit` function of kwirth for exiting kwirth directly from the channel (see Magnify channel).
+  - `frontOnly` (common 0.5.99), the channel does everything in the browser: no WebSocket is opened for its tab, and it starts as soon as it is added. It is offered on every cluster as long as it is installed in the user's **own** kwirth, whether the cluster's kwirth has it or not.
+  - `keepMounted` (common 0.5.99), the tab's content stays in the page, hidden, when another tab is shown, instead of being unmounted. For content that would be lost, such as an iframe. Every tab kept this way goes on spending memory and CPU: ask for it only if you need it.
+  - `remoteFront` (common 0.5.99), the channel shows kwirth's own front working against the tab's cluster, and needs `channelObject.remoteFront` (see the Remote channel). A channel that asks for it cannot be opened on the user's own cluster.
 
 ## The IChannelObject
 
@@ -130,6 +136,8 @@ The core also fills in these, whatever your requirements. They are optional beca
 | `isDesktop`, `isFullscreen` | Whether kwirth is the desktop app, and whether this tab is in full screen | — |
 | `enterFullscreen()` | Puts this tab in full screen, for a channel that draws its own button. Disable the button when it is missing | 0.5.86 |
 | `exitFullscreen()` | Goes back from full screen | — |
+| `openManager(type)` | Opens one of kwirth's extension managers, with the `openManager` requirement. They are the user's **own** kwirth's, so from 0.5.101 it is missing on a tab of another cluster: disable the button, and say why | — |
+| `remoteFront` | With the `remoteFront` requirement: `url`, the page to load in an iframe, and `attach(frame, onState)`, which keeps it connected, reports its state and returns how to detach. The iframe must be sandboxed **without** `allow-same-origin`, or the page refuses to start | 0.5.101 |
 
 ## The bar in full screen
 

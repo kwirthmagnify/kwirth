@@ -39,7 +39,7 @@ Two small settings are worth knowing, both reached from the **☰ main menu**.
 
 ### kwirth settings
 
-**☰ → kwirth Settings** configures **kwirth itself** on the selected cluster, as opposed to your personal preferences. Its **General** tab holds two settings, each in its own card that says what it does, when a change applies and where the value comes from when it is not set here:
+**☰ → kwirth Settings** configures **kwirth itself** —the one you are in, whatever cluster the resource selector shows—, as opposed to your personal preferences. Its **General** tab holds two settings, each in its own card that says what it does, when a change applies and where the value comes from when it is not set here:
 
 ![Kwirth settings dialog](../../_media/guide/admin-kwirth-settings.png)
 
