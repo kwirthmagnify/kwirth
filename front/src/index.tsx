@@ -1,3 +1,4 @@
+import './tools/memoryStorage'     // first: before any module that may read localStorage
 import * as React from 'react'
 import * as MUIMaterial from '@mui/material'
 import * as MUIIcons from '@kwirthmagnify/kwirth-common-front/icons'
@@ -21,6 +22,7 @@ import { SnackbarProvider } from 'notistack'
 import { BrowserRouter } from 'react-router-dom'
 import { installScopedStorage } from './tools/ScopedStorage'
 import { isDesktopRuntime } from './tools/runtime'
+import { acceptRemoteFront, isIsolatedWindow, isRemoteFront } from './tools/RemoteFront'
 // @ts-ignore
 import './index.css'
 
@@ -118,6 +120,26 @@ if (popoutId) {
 	// @ts-ignore — node16 resolution asks for an extension; webpack resolves the .tsx without one, as with './App'
 	const { PopoutApp } = await import('./components/popout/PopoutApp')
 	root.render(<SnackbarProvider><PopoutApp /></SnackbarProvider>)
+}
+/*
+    This front against ANOTHER Kwirth, inside a 'remote' tab (plans/remote): which one, and with what credential, is
+    given by the window that holds it. There is no login. Only in an isolated iframe: see tools/RemoteFront.
+*/
+else if (isRemoteFront()) {
+	if (isIsolatedWindow() && window.parent !== window) {
+		const remote = await acceptRemoteFront()
+		localStorage.setItem('kwirth.mode', remote.connection.mode)
+		root.render(
+			<BrowserRouter basename={rootPath}>
+				<SnackbarProvider>
+					<App backendUrl={remote.connection.backendUrl} isDesktop={false} auth='' authMethods={[]} remote={remote}/>
+				</SnackbarProvider>
+			</BrowserRouter>
+		)
+	}
+	else {
+		root.render(<p>This page only works inside a Remote tab of Kwirth.</p>)
+	}
 }
 else {
 console.log(`Getting auth`)

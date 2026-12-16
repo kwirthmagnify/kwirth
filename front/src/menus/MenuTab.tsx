@@ -2,6 +2,7 @@ import React from 'react'
 import { Collapse, Divider, Menu, MenuItem, MenuList, Tooltip, Typography } from '@mui/material'
 import { Check, Pause, PlayArrow, Delete, Stop, ExpandLess, ExpandMore, DriveFileRenameOutline, Info, FactCheck, Launch } from '@kwirthmagnify/kwirth-common-front/icons'
 import { isDesktopRuntime } from '../tools/runtime'
+import { isRemoteFront } from '../tools/RemoteFront'
 import { Fullscreen } from '../icons'
 import { KeyboardArrowLeft, KeyboardArrowRight, KeyboardDoubleArrowLeft, KeyboardDoubleArrowRight } from './icons'
 import { ITabObject } from '../model/ITabObject'
@@ -43,6 +44,8 @@ const MenuTab: React.FC<IMenuTabProps> = (props:IMenuTabProps) => {
     // why 'Pop out' cannot be used for this tab, or undefined when it can
     const popOutDisabledReason = isDesktopRuntime()
         ? 'Not available in the desktop app'
+        : isRemoteFront() || props.selectedTab?.channel.requirements.remoteFront
+            ? 'Not available for a remote Kwirth'
         : props.selectedTabIndex < 0
             ? 'No tab selected'
             : props.selectedTab?.popout && !props.selectedTab.popout.closed

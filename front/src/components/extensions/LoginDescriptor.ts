@@ -3,6 +3,7 @@ import { Launch, LockPerson } from '@kwirthmagnify/kwirth-common-front/icons'
 import { EExtensionType, IConfigFieldDef } from '@kwirthmagnify/kwirth-common'
 import { EManagerSection, IExtensionAction, IExtensionManagerDescriptor, IExtensionCardModel, IExtensionVerdict } from './extensionManagerModel'
 import { ConfigFormDialog } from './ConfigFormDialog'
+import { isRemoteFront } from '../../tools/RemoteFront'
 
 /*
     The `login` type's descriptor for the generic manager (plan: plans/completed/extension-managers-ui/PLAN.md).
@@ -89,7 +90,9 @@ const loginDescriptor: IExtensionManagerDescriptor<IInstalledLogin, ILoginManife
     actions: (e, section): IExtensionAction[] => section === EManagerSection.INSTALLED
         ? [{
             icon: React.createElement(Launch, { fontSize: 'small' }),
-            tooltip: 'Open login page in new tab',
+            // in a remote tab this page's address is the user's own Kwirth, and the other one's may not be reachable from here
+            tooltip: isRemoteFront() ? 'Open it from that Kwirth: its login page has no address here' : 'Open login page in new tab',
+            disabled: isRemoteFront(),
             color: 'primary',
             onClick: () => openLoginPage((e as IInstalledLogin).id)
           }]
