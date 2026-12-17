@@ -185,6 +185,8 @@ const App: React.FC<IAppProps> = (props:IAppProps) => {
     */
     const hasUser = (): boolean => !props.remote || props.remote.connection.user !== undefined
     const [accessString,setAccessString] = useState('')
+    // where this Kwirth's pages are opened in another browser tab: its own address, not the route an embedder reaches it by
+    const pageUrl = props.remote?.connection.url ?? backendUrl
     const [msgBox, setMsgBox] =useState(<></>)
 
     const [clusters, setClusters] = useState<Cluster[]>([])
@@ -874,6 +876,7 @@ const App: React.FC<IAppProps> = (props:IAppProps) => {
         name: c.name,
         home: !!c.home,
         user: isLoginCluster(c) && !needsLogin(c) ? c.remoteUser : undefined,
+        url: c.url,
         reachable: c.home ? true : !!c.enabled,
         resources: clusterResources(c.accessString)
     })
@@ -3024,7 +3027,7 @@ const App: React.FC<IAppProps> = (props:IAppProps) => {
         //if (props.isDesktop) {
         if (props.auth === 'kubeconfig') {
             return <div style={{ backgroundImage:`url('./turbo-pascal.png')`, backgroundPosition: 'center', backgroundSize: 'cover', backgroundRepeat: 'no-repeat', width: '100vw', height: '100vh' }} >
-                <SessionContext.Provider value={{ user, accessString: accessString, logged, backendUrl }}>
+                <SessionContext.Provider value={{ user, accessString: accessString, logged, backendUrl, pageUrl }}>
                     <ContextSelector onContextSelectorLocal={onContextSelectorLocal} onContextSelectorRemote={onContextSelectorRemote} isDesktop={props.isDesktop}/>
                 </SessionContext.Provider>
             </div>
@@ -3039,7 +3042,7 @@ const App: React.FC<IAppProps> = (props:IAppProps) => {
             }
             return (
                 <div style={{ backgroundImage:`url('./turbo-pascal.png')`, backgroundPosition: 'center', backgroundSize: 'cover', backgroundRepeat: 'no-repeat', width: '100vw', height: '100vh' }} >
-                    <SessionContext.Provider value={{ user, accessString: accessString, logged, backendUrl }}>
+                    <SessionContext.Provider value={{ user, accessString: accessString, logged, backendUrl, pageUrl }}>
                         {loginExtSlug
                             ? <LoginExtensionPage slug={loginExtSlug} backendUrl={backendUrl} methods={props.authMethods} initialError={loginExtError} onClose={onLoginClosed} onNotFound={() => { const p = new URLSearchParams(window.location.search); p.delete('loginExt'); window.history.replaceState({}, '', window.location.pathname + (p.toString() ? '?' + p.toString() : '')); setLoginExtSlug(undefined) }} />
                             : <Login methods={props.authMethods} onClose={onLoginClosed} key={refresh} />
@@ -3066,7 +3069,7 @@ const App: React.FC<IAppProps> = (props:IAppProps) => {
                     <CircularProgress />
                 </Box>
             )}
-            <SessionContext.Provider value={{ user, accessString: accessString, logged, backendUrl }}>
+            <SessionContext.Provider value={{ user, accessString: accessString, logged, backendUrl, pageUrl }}>
                 { !fullscreenTab &&
                     <AppBar position='sticky' elevation={0} sx={{ zIndex: 1300, height:'64px', ...(props.remote ? { borderLeft: `6px solid ${clusterColor(props.remote.connection.clusterName, mode).dot}` } : {}) }}>
                     <Toolbar>

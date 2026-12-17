@@ -213,8 +213,8 @@ export interface IExtensionManagerDescriptor<TInstalled, TEntry> {
         'Kwirth' chip's icon, which is nothing but the type's icon.
     */
     extraChips?: (entry: TInstalled | TEntry, section: EManagerSection) => IExtensionChip[]
-    /** Actions of its own: open the guide, open the login page… backendUrl: the Kwirth being managed. */
-    actions?: (entry: TInstalled | TEntry, section: EManagerSection, backendUrl: string) => IExtensionAction[]
+    /** Actions of its own: open the guide, open the login page… pageUrl: the address of the Kwirth being managed, for its pages opened in another browser tab. */
+    actions?: (entry: TInstalled | TEntry, section: EManagerSection, pageUrl: string) => IExtensionAction[]
 
     /**
      * The plugin selector of what is installed, to the left of the action buttons. It is ONE place on the

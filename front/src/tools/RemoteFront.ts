@@ -20,6 +20,7 @@ export interface IRemoteFrontConnection {
     accessString: string
     clusterName: string         // the name the embedder gives it
     user?: string               // the user the credential belongs to; absent: an API key, with no user behind it
+    url?: string                // that Kwirth's own address, as the embedder's user has it: for pages opened in another browser tab. Absent: backendUrl
     mode: PaletteMode
 }
 

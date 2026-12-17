@@ -60,11 +60,13 @@ const canUninstall = (l: IInstalledLogin): IExtensionVerdict => {
     Opens that login's page in another tab, to see it without logging out.
 
     The address is the front of the Kwirth being managed —every back serves it at <its url>/front/, rootPath
-    included— and not this page's: an embedded front is served by another Kwirth than the one it manages.
+    included— and not this page's: an embedded front is served by another Kwirth than the one it manages. Its own
+    address (pageUrl), the one of the user's cluster list, and never the route of a router: that one carries a
+    ticket that expires, and goes through the Kwirth that embeds it.
     Plus ?loginExt=<id>, which is how the front end decides to paint an extension's login instead of its own.
 */
-const openLoginPage = (backendUrl: string, id: string) => {
-    window.open(`${backendUrl}/front/?loginExt=${encodeURIComponent(id)}`, '_blank', 'noopener')
+const openLoginPage = (pageUrl: string, id: string) => {
+    window.open(`${pageUrl}/front/?loginExt=${encodeURIComponent(id)}`, '_blank', 'noopener')
 }
 
 const loginDescriptor: IExtensionManagerDescriptor<IInstalledLogin, ILoginManifestEntry> = {
@@ -85,12 +87,12 @@ const loginDescriptor: IExtensionManagerDescriptor<IInstalledLogin, ILoginManife
     canUninstall,
 
     // Installed only: a login page that is not installed yet cannot be opened.
-    actions: (e, section, backendUrl): IExtensionAction[] => section === EManagerSection.INSTALLED
+    actions: (e, section, pageUrl): IExtensionAction[] => section === EManagerSection.INSTALLED
         ? [{
             icon: React.createElement(Launch, { fontSize: 'small' }),
             tooltip: 'Open login page in new tab',
             color: 'primary',
-            onClick: () => openLoginPage(backendUrl, (e as IInstalledLogin).id)
+            onClick: () => openLoginPage(pageUrl, (e as IInstalledLogin).id)
           }]
         : [],
 
