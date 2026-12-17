@@ -90,3 +90,25 @@ export const extensionTagsOf = (raw: unknown): EExtensionTag[] => {
     }
     return result
 }
+
+/** A tag of a namespace, `<namespace>:<value>`: the core keeps it and never reads it. */
+export type TNamespacedTag = `${string}:${string}`
+export type TDceTag = EExtensionTag | TNamespacedTag
+
+const NAMESPACED = /^[a-z0-9-]+:[a-z0-9-]+$/
+
+/** Lower case, digits and hyphens on both sides of ONE colon. */
+export const isNamespacedTag = (value: unknown): value is TNamespacedTag => typeof value === 'string' && NAMESPACED.test(value)
+
+/**
+ * The tags of a DCE: the catalogue ones AND the namespaced ones (`excubitor:lens`), so an extension can find, among
+ * the installed DCEs, the ones that are its own. Only DCEs keep them; the rest is dropped, repeats too.
+ */
+export const dceTagsOf = (raw: unknown): TDceTag[] => {
+    if (!Array.isArray(raw)) return []
+    const result: TDceTag[] = []
+    for (const value of raw) {
+        if ((isExtensionTag(value) || isNamespacedTag(value)) && result.indexOf(value) < 0) result.push(value)
+    }
+    return result
+}
