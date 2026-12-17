@@ -1,12 +1,15 @@
-import { test, expect, Page, APIRequestContext, FrameLocator, Request } from '@playwright/test'
+import { test, expect, Page, APIRequestContext, FrameLocator, Frame, Request } from '@playwright/test'
 import { sha256 } from 'js-sha256'
 import { clickMenuItem, login, CARGA } from './helpers'
 
 /*
-    The 'remote' channel (plans/remote): the whole front of ANOTHER Kwirth inside a tab of this one.
+    The 'remote' channel (plans/remote): the whole front of ANOTHER Kwirth inside a tab of this one. It is installed
+    only in the user's own Kwirth: the other one just answers its API.
 
-    It needs TWO Kwirths, so it does not run against the development one: it is skipped unless the second is given.
-      KWIRTH_E2E_URL, KWIRTH_E2E_PASS                  the user's own Kwirth, with the 'remote' plugin
+    It needs TWO Kwirths, so it is skipped unless the second is given.
+      KWIRTH_E2E_URL, KWIRTH_E2E_PASS                  the user's own Kwirth, with the 'remote' plugin: where its page is
+      KWIRTH_E2E_BACK_URL                              (optional) its back end, when it is not where the page is: in the
+                                                       development environment the page is :3000 and the back :3883
       KWIRTH_E2E_REMOTE_URL, KWIRTH_E2E_REMOTE_PASS    the other one, observing a cluster
       KWIRTH_E2E_REMOTE_PEER_URL                       (optional) the other one's url as the first one's BACK sees it:
                                                        with it, the cases through the 'bridge' router run too
@@ -15,8 +18,10 @@ import { clickMenuItem, login, CARGA } from './helpers'
     It creates its own keys in the remote and its own entries in the first one's cluster list, and leaves both as they were.
 */
 
-const OWN = process.env.KWIRTH_E2E_URL ?? ''
+const PAGE = process.env.KWIRTH_E2E_URL ?? 'http://localhost:3000'
+const OWN = process.env.KWIRTH_E2E_BACK_URL ?? PAGE
 const REMOTE = process.env.KWIRTH_E2E_REMOTE_URL ?? ''
+const REMOTE_PASS = process.env.KWIRTH_E2E_REMOTE_PASS ?? ''
 const PEER = process.env.KWIRTH_E2E_REMOTE_PEER_URL ?? ''
 const USER = 'admin'
 const DIRECT = 'e2e-direct'
@@ -27,8 +32,10 @@ const SIGNED = 'e2e-signed'
 const EXTRA_ID = 'sender-debug'      // the plugin that is installed in the remote and uninstalled from the tab
 const EXTRA_NAME = 'Sender Debug'
 const EXTRA_URL = 'https://registry.npmjs.org/@kwirthmagnify/kwirth-plugin-sender-debug/-/kwirth-plugin-sender-debug-0.2.2.tgz'
+const NO_USER = 'no user behind this session'
 
 interface IKey { id: string, type: string, resources: string }
+interface IStoredKey { accessKey: IKey, description: string }
 interface IStoredCluster { name: string, accessString: string }
 const serialize = (key: IKey): string => `${key.id}|${key.type}|${key.resources}`
 
@@ -40,8 +47,10 @@ test.describe('remote: another Kwirth in a tab', () => {
     let api: APIRequestContext
     let ownKey = ''
     let remoteKey = ''
+    let guestPage = ''          // the page of the embedded front, as the plugin builds it: this page's, with ?remote=1
     let savedClusters: IStoredCluster[] | undefined
-    const created: Record<string, string> = {}       // cluster name → id of the key made for it in the remote
+    let extraInstalled = false      // EXTRA_ID was installed in the remote by this run: if the test fails, afterAll takes it away
+    const created: Record<string, string> = {}       // what it is for → id of a key made in the remote
     const requests: Request[] = []
     const sockets: string[] = []
 
@@ -71,6 +80,14 @@ test.describe('remote: another Kwirth in a tab', () => {
         return serialize(accessKey)
     }
 
+    /** The ids of the keys the remote hands out at each sign-in of this user. */
+    const loginKeys = async (): Promise<string[]> => {
+        const keys = await (await call(REMOTE, remoteKey, 'get', '/key')).json() as IStoredKey[]
+        return keys.filter(k => k.description.startsWith(`Login user '${USER}'`)).map(k => k.accessKey.id)
+    }
+
+    const installed = async (base: string, key: string) => (await (await call(base, key, 'get', '/core/plugins')).json() as { id: string }[]).map(p => p.id).sort()
+
     const combo = (index: number) => page.getByRole('combobox').nth(index)
     const pickClusterOnly = async (name: string) => {
         await combo(0).click()
@@ -80,28 +97,64 @@ test.describe('remote: another Kwirth in a tab', () => {
         await pickClusterOnly(name)
         await expect(page.getByRole('listbox')).toBeHidden()
     }
-
-    /** Opens a 'remote' tab on that cluster and returns what it has inside. */
-    const openRemote = async (name: string) => {
-        await pickCluster(name)
+    const addRemote = async () => {
         await combo(6).click()
         await page.getByRole('option', { name: 'remote' }).click()
         await page.getByRole('button', { name: 'ADD', exact: true }).click()
     }
+
+    // the start dialog: which credential the tab enters the other Kwirth with
+    const startDialog = (name: string) => page.getByRole('dialog').filter({ hasText: `Start Remote — ${name}` })
+    const entryCredential = (name: string) => startDialog(name).getByRole('radio', { name: 'Use the credential of the cluster entry' })
+    const userCredential = (name: string) => startDialog(name).getByRole('radio', { name: 'Sign in as a user of that Kwirth' })
+    const dialogUser = (name: string) => startDialog(name).getByRole('textbox', { name: 'User', exact: true })
+    const dialogPassword = (name: string) => startDialog(name).getByLabel('Password', { exact: true })
+    const startButton = (name: string) => startDialog(name).getByRole('button', { name: 'Start', exact: true })
+
+    /** Opens a 'remote' tab on that cluster with the cluster entry's credential. */
+    const openRemote = async (name: string) => {
+        await pickCluster(name)
+        await addRemote()
+        await expect(entryCredential(name)).toBeChecked()
+        await startButton(name).click()
+        await expect(startDialog(name)).toBeHidden()
+    }
+
     const inside = (name: string): FrameLocator => page.frameLocator(`iframe[title="Kwirth of ${name}"]`)
+    const guestFrame = (): Frame => page.frames().find(f => f.url().includes('remote=1'))!
     const shown = () => page.getByTestId('kept-tab').filter({ visible: true })
     const state = () => shown().getByTestId('remote-state')
-    const tabMenu = async (entry: RegExp) => {
-        await page.getByRole('tab', { selected: true }).locator('svg').last().click()
-        const item = page.getByRole('menuitem', { name: entry })
+    /** The tab menu of this Kwirth, or of the Kwirth inside a Remote tab. */
+    const tabMenu = async (entry: RegExp, front: Page | FrameLocator = page) => {
+        await front.getByRole('tab', { selected: true }).locator('svg').last().click()
+        const item = front.getByRole('menuitem', { name: entry })
         // the entries about the tab itself are folded under 'Tab'
-        if (!await item.isVisible()) await page.getByRole('menuitem', { name: /^Tab/ }).click()
+        if (!await item.isVisible()) await front.getByRole('menuitem', { name: /^Tab/ }).click()
         await item.click()
-        await expect(page.getByRole('menu')).toBeHidden()
+        await expect(front.getByRole('menu')).toBeHidden()
     }
     const closeTab = async () => {
         await tabMenu(/Remove/)
-        await expect(page.getByTestId('kept-tab').filter({ visible: true })).toHaveCount(0)
+        await expect(shown()).toHaveCount(0)
+    }
+
+    /** The menu of the Kwirth inside: what is only the user's is there when there is a user behind the credential. */
+    const expectUserItems = async (front: FrameLocator, withUser: boolean) => {
+        await front.locator('header button').first().click({ timeout: CARGA })
+        for (const name of [/^Workspaces/, /^User settings/, /^Manage cluster list/]) {
+            const item = front.getByRole('menuitem', { name })
+            if (withUser) {
+                await expect(item).not.toHaveAttribute('aria-disabled', 'true')
+                await expect(item).not.toContainText(NO_USER)
+            }
+            else {
+                await expect(item).toHaveAttribute('aria-disabled', 'true')
+                await expect(item).toContainText(NO_USER)
+            }
+        }
+        await expect(front.getByRole('menuitem', { name: /^Exit Kwirth/ })).not.toHaveAttribute('aria-disabled', 'true')
+        await front.locator('body').press('Escape')
+        await expect(front.getByRole('menuitem', { name: /^Workspaces/ })).toBeHidden()
     }
 
     const openMagnifyIn = async (front: FrameLocator) => {
@@ -119,7 +172,7 @@ test.describe('remote: another Kwirth in a tab', () => {
     test.beforeAll(async ({ browser, playwright }) => {
         api = await playwright.request.newContext()
         ownKey = await signIn(OWN, process.env.KWIRTH_E2E_PASS ?? '')
-        remoteKey = await signIn(REMOTE, process.env.KWIRTH_E2E_REMOTE_PASS ?? '')
+        remoteKey = await signIn(REMOTE, REMOTE_PASS)
 
         savedClusters = await storedClusters()
 
@@ -141,29 +194,33 @@ test.describe('remote: another Kwirth in a tab', () => {
         }
         expect((await call(OWN, ownKey, 'post', `/store/${USER}/clusters/list`, list)).ok(), 'save the cluster list').toBeTruthy()
 
-        const context = await browser.newContext({ baseURL: OWN, viewport: { width: 1500, height: 900 } })
+        const context = await browser.newContext({ baseURL: PAGE, viewport: { width: 1500, height: 900 } })
         page = await context.newPage()
         page.on('request', request => requests.push(request))
         page.on('websocket', socket => sockets.push(socket.url()))
         await login(page, USER, process.env.KWIRTH_E2E_PASS)
+        const here = new URL(page.url())
+        guestPage = `${here.origin}${here.pathname}?remote=1`
     })
 
     test.afterAll(async () => {
         if (savedClusters !== undefined) await call(OWN, ownKey, 'post', `/store/${USER}/clusters/list`, savedClusters)
         if (PEER) await call(OWN, ownKey, 'put', '/core/routers/bridge/config', {})
+        if (extraInstalled && (await installed(REMOTE, remoteKey)).includes(EXTRA_ID)) await call(REMOTE, remoteKey, 'delete', `/core/plugins/${EXTRA_ID}`)
         for (const id of Object.values(created)) await call(REMOTE, remoteKey, 'delete', `/key/${id}`)
         await page?.context().close()
         await api?.dispose()
     })
 
-    test('it is not for this very Kwirth: disabled, with the reason', async () => {
+    test('it is not for this very Kwirth: the tab says so, and asks nothing', async () => {
         await combo(0).click()
         await page.getByRole('option').last().click()       // the home cluster is the last one
-        await combo(6).click()
-        const option = page.getByRole('option', { name: /remote/ })
-        await expect(option).toHaveAttribute('aria-disabled', 'true')
-        await expect(option).toContainText('this is your own Kwirth')
-        await page.keyboard.press('Escape')
+        await expect(page.getByRole('listbox')).toBeHidden()
+        await addRemote()
+        await expect(shown().getByTestId('remote-refusal')).toContainText('is your own Kwirth')
+        await expect(page.getByRole('dialog')).toHaveCount(0)
+        await expect(page.locator('iframe')).toHaveCount(0)
+        await closeTab()
     })
 
     test('the other Kwirth opens, with its menu, and everything it asks goes to it', async () => {
@@ -172,46 +229,44 @@ test.describe('remote: another Kwirth in a tab', () => {
         await expect(state()).toHaveText('Connected', { timeout: CARGA })
         await expect(inside(DIRECT).locator('header').getByText(`Kwirth`).first()).toBeVisible({ timeout: CARGA })
 
-        const frame = page.frames().find(f => f.url().includes('remote=1'))
+        const frame = guestFrame()
+        const pageBase = frame.url().split('?')[0].replace(/[^/]*$/, '')
         const asked = requests.filter(r => r.frame() === frame && !r.isNavigationRequest()).map(r => r.url()).filter(url => !url.startsWith('data:') && !url.startsWith('blob:'))
         expect(asked.filter(url => url.startsWith(REMOTE)).length, 'it asks the remote').toBeGreaterThan(5)
-        const toOwn = asked.filter(url => url.startsWith(OWN) && !url.startsWith(`${OWN}/front/`))
+        const toOwn = asked.filter(url => url.startsWith(OWN) && !url.startsWith(pageBase))
         expect(toOwn, 'nothing but the page itself is asked of this Kwirth').toEqual([])
     })
 
     test('it is isolated: it can read nothing of this Kwirth', async () => {
-        const frame = page.frames().find(f => f.url().includes('remote=1'))!
+        const frame = guestFrame()
         expect(await frame.evaluate(() => window.origin)).toBe('null')
         expect(await frame.evaluate(() => { try { return String(window.parent.document.title) } catch { return 'blocked' } })).toBe('blocked')
     })
 
-    test('what belongs to the own Kwirth is disabled inside, with the reason', async () => {
+    test('with a key there is no user behind: what is only a user\'s is disabled inside, with the reason', async () => {
+        await expectUserItems(inside(DIRECT), false)
         const front = inside(DIRECT)
         await front.locator('header button').first().click()
-        for (const name of [/^Workspaces/, /^User settings/, /^Manage cluster list/, /^Exit Kwirth/]) {
-            const item = front.getByRole('menuitem', { name })
-            await expect(item).toHaveAttribute('aria-disabled', 'true')
-            await expect(item).toContainText('not in a remote tab')
-        }
         await expect(front.getByRole('menuitem', { name: /Manage extensions/ })).not.toHaveAttribute('aria-disabled', 'true')
         await front.locator('body').press('Escape')
-        await expect(front.getByRole('menuitem', { name: /^Workspaces/ })).toBeHidden()
     })
 
     test('its extensions are managed there: uninstalling one leaves this Kwirth alone', async () => {
-        const installed = async (base: string, key: string) => (await (await call(base, key, 'get', '/core/plugins')).json() as { id: string }[]).map(p => p.id).sort()
         const before = await installed(OWN, ownKey)
         // one from the marketplace: those that come in the image cannot be uninstalled
         test.skip((await installed(REMOTE, remoteKey)).includes(EXTRA_ID), `${EXTRA_ID} is already in the remote: it is somebody's`)
         expect((await call(REMOTE, remoteKey, 'post', '/core/plugins/install', { url: EXTRA_URL })).ok(), `install ${EXTRA_ID} in the remote`).toBeTruthy()
+        extraInstalled = true
         const front = inside(DIRECT)
         await front.locator('header button').first().click()
         await front.getByRole('menuitem', { name: /Manage extensions/ }).click()
         await front.getByRole('menuitem', { name: 'Plugins', exact: true }).click()
         const dialog = front.getByRole('dialog').first()
-        // the only one installed in this test, so the only one that can be uninstalled
-        await expect(dialog.getByText(EXTRA_NAME, { exact: true }).first()).toBeVisible({ timeout: CARGA })
-        await dialog.getByRole('button', { name: 'Uninstall', exact: true }).click()
+        // its own card's Uninstall: the others installed from a marketplace have one too
+        const name = dialog.getByText(EXTRA_NAME, { exact: true }).first()
+        await expect(name).toBeVisible({ timeout: CARGA })
+        await name.locator('xpath=ancestor::*[.//span[@aria-label="Uninstall"] or .//button[@aria-label="Uninstall"]][1]')
+            .locator('button[aria-label="Uninstall"], span[aria-label="Uninstall"] button').first().click()
         await front.getByRole('dialog').filter({ hasText: `uninstall plugin ${EXTRA_NAME}` }).getByRole('button', { name: /yes/i }).click()
         await expect.poll(() => installed(REMOTE, remoteKey), { timeout: CARGA }).not.toContain(EXTRA_ID)
         expect(await installed(OWN, ownKey)).toEqual(before)
@@ -223,10 +278,10 @@ test.describe('remote: another Kwirth in a tab', () => {
         const front = inside(DIRECT)
         await openMagnifyIn(front)
 
-        const frame = page.frames().find(f => f.url().includes('remote=1'))!
+        const frame = guestFrame()
         await frame.evaluate(() => { (window as unknown as { e2eMark: number }).e2eMark = 7 })
         await page.getByRole('tab').first().click()      // the home page
-        await expect(page.getByTestId('kept-tab').filter({ visible: true })).toHaveCount(0)
+        await expect(shown()).toHaveCount(0)
         await page.getByRole('tab', { name: /remote-1/i }).click()
         await expect(front.getByText('Workload', { exact: true }).first()).toBeVisible()
         expect(await frame.evaluate(() => (window as unknown as { e2eMark?: number }).e2eMark), 'the page was not loaded again').toBe(7)
@@ -241,6 +296,25 @@ test.describe('remote: another Kwirth in a tab', () => {
         await expect.poll(background).toBe(before)
     })
 
+    test('inside a Remote tab, Remote is not opened again: the tab inside says so', async () => {
+        // inside are the remote's extensions: Remote is offered there only when the remote has it too
+        test.skip(!(await installed(REMOTE, remoteKey)).includes('remote'), 'the remote has no Remote installed')
+        const front = inside(DIRECT)
+        await front.getByRole('combobox').nth(0).click()
+        await front.getByRole('option').first().click()
+        await front.getByRole('combobox').nth(6).click()
+        await front.getByRole('option', { name: 'remote' }).click()
+        await front.getByRole('button', { name: 'ADD', exact: true }).click()
+        await expect(front.getByTestId('remote-refusal').filter({ visible: true })).toContainText('cannot be opened inside another Remote tab')
+        await expect(front.getByRole('dialog')).toHaveCount(0)
+        await expect(front.locator('iframe')).toHaveCount(0)
+        // removing it shows the home page inside: the Magnify tab opened before, the only one left, is shown again
+        await tabMenu(/Remove/, front)
+        await expect(front.getByTestId('remote-refusal')).toHaveCount(0)
+        await front.getByRole('tab').last().click()
+        await expect(front.getByText('Workload', { exact: true }).first()).toBeVisible()
+    })
+
     test('a second cluster at the same time, with a credential that is not an administrator', async () => {
         await openRemote(VIEWER)
         await expect(state()).toHaveText('Connected', { timeout: CARGA })
@@ -252,7 +326,7 @@ test.describe('remote: another Kwirth in a tab', () => {
         await page.getByRole('tab', { name: /remote-1/i }).click()
         await expect(inside(DIRECT).getByText('Workload', { exact: true }).first()).toBeVisible()
         // moving a tab does not load either of them again: an iframe that moves in the page would
-        const mark = () => page.frames().filter(f => f.url().includes('remote=1'))
+        const mark = () => page.frames().filter(f => f.url().includes('remote=1') && f.parentFrame() === page.mainFrame())
         for (const frame of mark()) await frame.evaluate(() => { (window as unknown as { e2eMark: number }).e2eMark = 8 })
         await page.getByRole('tab', { name: /remote-2/i }).click()
         await tabMenu(/Move to left/)
@@ -262,18 +336,19 @@ test.describe('remote: another Kwirth in a tab', () => {
         await closeTab()
     })
 
-    test('stop ends it, and start opens it again', async () => {
+    test('stop ends it, and start asks for the credential again, with the last one chosen', async () => {
         await page.getByRole('tab', { name: /remote-1/i }).click()
         await tabMenu(/^Stop/)
         await expect(shown().getByTestId('channel-not-started')).toBeVisible()
         await expect(page.locator('iframe')).toHaveCount(0)
         await shown().getByRole('button', { name: 'Start' }).click()
+        await expect(entryCredential(DIRECT)).toBeChecked()
+        await startButton(DIRECT).click()
         await expect(state()).toHaveText('Connected', { timeout: CARGA })
         await closeTab()
     })
 
     test('a Kwirth that stops answering says so, keeps what was open, and recovers by itself', async () => {
-        // one that is down from the start cannot even be chosen: that is the selector's, as with any channel
         await openRemote(DIRECT)
         await expect(state()).toHaveText('Connected', { timeout: CARGA })
         const cut = `${REMOTE}/config/cluster`
@@ -294,37 +369,77 @@ test.describe('remote: another Kwirth in a tab', () => {
         await closeTab()
     })
 
-    test('an entry that signs in: the session ends, and Reconnect asks for it again', async () => {
-        const signInDialog = () => page.getByRole('dialog').filter({ hasText: `Sign in to ${SIGNED}` })
-        const enter = async () => {
-            await signInDialog().getByLabel('Remote user').fill(USER)
-            await signInDialog().getByLabel('Remote password').fill(process.env.KWIRTH_E2E_REMOTE_PASS ?? '')
-            await signInDialog().getByRole('button', { name: 'SIGN IN', exact: true }).click()
-            await expect(signInDialog()).toBeHidden()
-        }
-        // the key the remote handed out, as this Kwirth keeps it
-        const session = async (): Promise<string> => {
-            return (await storedClusters()).find(c => c.name === SIGNED)?.accessString.split('|')[0] ?? ''
-        }
-        await pickClusterOnly(SIGNED)
-        await enter()
-        await combo(6).click()
-        await page.getByRole('option', { name: 'remote' }).click()
-        await page.getByRole('button', { name: 'ADD', exact: true }).click()
-        await expect(state()).toHaveText('Connected', { timeout: CARGA })
+    test('signing in from the start dialog: a wrong password keeps it open, and there is a user behind', async () => {
+        const known = await loginKeys()
+        await pickCluster(DIRECT)
+        await addRemote()
+        await userCredential(DIRECT).check()
+        await dialogUser(DIRECT).fill(USER)
+        await dialogPassword(DIRECT).fill(`${REMOTE_PASS}-not`)
+        await startButton(DIRECT).click()
+        await expect(startDialog(DIRECT).getByTestId('remote-signin-error')).toContainText('Invalid user or password')
+        await expect(startDialog(DIRECT)).toBeVisible()
 
-        await expect.poll(session).not.toBe('')
-        const first = await session()
-        expect((await call(REMOTE, remoteKey, 'delete', `/key/${first}`)).ok()).toBeTruthy()
+        await dialogPassword(DIRECT).fill(REMOTE_PASS)
+        await startButton(DIRECT).click()
+        await expect(startDialog(DIRECT)).toBeHidden()
+        await expect(state()).toHaveText('Connected', { timeout: CARGA })
+        await expect(shown().getByText(`as ${USER}`, { exact: true })).toBeVisible()
+        const fresh = (await loginKeys()).filter(id => !known.includes(id))
+        expect(fresh, 'the sign-in handed out one key').toHaveLength(1)
+        created['sign-in'] = fresh[0]
+        await expectUserItems(inside(DIRECT), true)
+    })
+
+    test('a sign-in whose key is revoked: Sign in again opens the dialog, without the password', async () => {
+        const known = await loginKeys()
+        expect((await call(REMOTE, remoteKey, 'delete', `/key/${created['sign-in']}`)).ok()).toBeTruthy()
         await expect(state()).toHaveText('Access refused', { timeout: 40_000 })
-        await expect(shown().getByText(/session in this cluster has expired/)).toBeVisible()
-
-        await shown().getByRole('button', { name: 'Reconnect' }).click()
-        await expect(signInDialog().getByTestId('cluster-login-reason')).toContainText('has expired')
-        await enter()
+        await shown().getByRole('button', { name: 'Sign in again' }).click()
+        await expect(userCredential(DIRECT)).toBeChecked()
+        await expect(dialogUser(DIRECT)).toHaveValue(USER)
+        await expect(dialogPassword(DIRECT)).toHaveValue('')
+        await dialogPassword(DIRECT).fill(REMOTE_PASS)
+        await startButton(DIRECT).click()
         await expect(state()).toHaveText('Connected', { timeout: CARGA })
-        await expect.poll(session).not.toBe(first)
-        created[SIGNED] = await session()       // deleted at the end, with the others
+        const fresh = (await loginKeys()).filter(id => !known.includes(id))
+        expect(fresh).toHaveLength(1)
+        created['sign-in-again'] = fresh[0]
+    })
+
+    test('Exit Kwirth inside asks first, and then closes the tab', async () => {
+        const front = inside(DIRECT)
+        const exit = async () => {
+            await front.locator('header button').first().click()
+            await front.getByRole('menuitem', { name: /^Exit Kwirth/ }).click()
+        }
+        const confirm = front.getByRole('dialog').filter({ hasText: 'Everything open in this Kwirth will be closed' })
+        await exit()
+        await confirm.getByRole('button', { name: /^no$/i }).click()
+        await expect(confirm).toBeHidden()
+        await expect(state()).toHaveText('Connected')
+        await exit()
+        await confirm.getByRole('button', { name: /^yes$/i }).click()
+        await expect(shown()).toHaveCount(0)
+        await expect(page.locator('iframe')).toHaveCount(0)
+    })
+
+    test('an entry that signs in: its credential is the session\'s, with its user behind', async () => {
+        const signInDialog = page.getByRole('dialog').filter({ hasText: `Sign in to ${SIGNED}` })
+        await pickClusterOnly(SIGNED)
+        await signInDialog.getByLabel('Remote user').fill(USER)
+        await signInDialog.getByLabel('Remote password').fill(REMOTE_PASS)
+        await signInDialog.getByRole('button', { name: 'SIGN IN', exact: true }).click()
+        await expect(signInDialog).toBeHidden()
+        // the key the remote handed out, as this Kwirth keeps it: deleted at the end, with the others
+        await expect.poll(async () => (await storedClusters()).find(c => c.name === SIGNED)?.accessString ?? '').not.toBe('')
+        created[SIGNED] = (await storedClusters()).find(c => c.name === SIGNED)!.accessString.split('|')[0]
+
+        await addRemote()
+        await expect(entryCredential(SIGNED)).toBeChecked()
+        await startButton(SIGNED).click()
+        await expect(state()).toHaveText('Connected', { timeout: CARGA })
+        await expectUserItems(inside(SIGNED), true)
         await closeTab()
     })
 
@@ -334,7 +449,7 @@ test.describe('remote: another Kwirth in a tab', () => {
         await openRemote(BRIDGED)
         await expect(state()).toHaveText('Connected', { timeout: CARGA })
         await expect(inside(BRIDGED).locator('header button').first()).toBeVisible({ timeout: CARGA })
-        const frame = page.frames().find(f => f.url().includes('remote=1'))
+        const frame = guestFrame()
         const asked = requests.filter(r => r.frame() === frame).map(r => r.url())
         expect(asked.filter(url => url.startsWith(`${OWN}/router/bridge/`)).length).toBeGreaterThan(5)
         expect(asked.filter(url => url.startsWith(REMOTE)), 'nothing goes straight to the remote').toEqual([])
@@ -355,7 +470,7 @@ test.describe('remote: another Kwirth in a tab', () => {
         await expect(state()).toHaveText('Connected', { timeout: CARGA })
         await openMagnifyIn(front)
         expect(live.length).toBeGreaterThan(0)
-        const frame = page.frames().find(f => f.url().includes('remote=1'))!
+        const frame = guestFrame()
         await frame.evaluate(() => { (window as unknown as { e2eMark: number }).e2eMark = 7 })
         await page.waitForTimeout(11 * 60_000)
         await expect(state()).toHaveText('Connected')
@@ -375,6 +490,7 @@ test.describe('remote: another Kwirth in a tab', () => {
         const asked = requests.filter(r => r.frame() === frame && r.url().includes('/router/bridge/')).map(r => ticketOf(r.url()))
         expect(asked.length).toBeGreaterThan(0)
         expect(asked).not.toContain(first)
+        await closeTab()
     })
 
     test('the menu of this Kwirth acts on this Kwirth, whatever cluster is chosen', async () => {
@@ -415,7 +531,7 @@ test.describe('remote: another Kwirth in a tab', () => {
 
     test('the page for remote tabs does not start on its own', async ({ browser }) => {
         const alone = await browser.newPage()
-        await alone.goto(`${OWN}/front/?remote=1`)
+        await alone.goto(guestPage)
         await expect(alone.getByText('This page only works inside a Remote tab of Kwirth.')).toBeVisible()
         await alone.close()
     })
