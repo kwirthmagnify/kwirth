@@ -1,6 +1,6 @@
 [package]
 name = "kwirth-magnify"
-version = "0.6.149"
+version = "0.6.152"
 edition = "2021"
 
 [lib]
