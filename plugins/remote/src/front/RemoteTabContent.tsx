@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { ChannelAppBar, ChannelNotStarted, ERemoteFrontState, IContentProps, IRemoteFront } from '@kwirthmagnify/kwirth-common-front'
-import { Alert, Box, Button, Chip, CircularProgress, Typography } from '@mui/material'
+import { ChannelAppBar, ChannelNotStarted, IChannelObject, IContentProps } from '@kwirthmagnify/kwirth-common-front'
+import { Alert, Box, Button, Chip, CircularProgress, Typography, useTheme } from '@mui/material'
 import { Refresh } from '@mui/icons-material'
 import { IRemoteData } from './RemoteData'
+import { attachGuest, ERemoteState, IRemoteGuestLink, remoteGuestUrl } from './RemoteGuest'
 import { RemoteIcon } from './RemoteIcon'
 
 /*
@@ -12,43 +13,75 @@ import { RemoteIcon } from './RemoteIcon'
 const SANDBOX = 'allow-scripts allow-forms allow-popups allow-downloads allow-modals'
 const ALLOW = 'clipboard-read *; clipboard-write *; fullscreen *'
 
-const STATE_LABEL: Record<ERemoteFrontState, string> = {
-    [ERemoteFrontState.CONNECTING]: 'Connecting',
-    [ERemoteFrontState.READY]: 'Connected',
-    [ERemoteFrontState.REFUSED]: 'Access refused',
-    [ERemoteFrontState.UNREACHABLE]: 'No connection'
+const STATE_LABEL: Record<ERemoteState, string> = {
+    [ERemoteState.CONNECTING]: 'Connecting',
+    [ERemoteState.READY]: 'Connected',
+    [ERemoteState.REFUSED]: 'Access refused',
+    [ERemoteState.UNREACHABLE]: 'No connection'
 }
 
-const STATE_COLOR: Record<ERemoteFrontState, 'default' | 'success' | 'error' | 'warning'> = {
-    [ERemoteFrontState.CONNECTING]: 'default',
-    [ERemoteFrontState.READY]: 'success',
-    [ERemoteFrontState.REFUSED]: 'error',
-    [ERemoteFrontState.UNREACHABLE]: 'warning'
+const STATE_COLOR: Record<ERemoteState, 'default' | 'success' | 'error' | 'warning'> = {
+    [ERemoteState.CONNECTING]: 'default',
+    [ERemoteState.READY]: 'success',
+    [ERemoteState.REFUSED]: 'error',
+    [ERemoteState.UNREACHABLE]: 'warning'
 }
 
 interface IRemoteFrameProps {
-    remoteFront: IRemoteFront
-    clusterName: string
+    channelObject: IChannelObject
+    accessString?: string       // the key of the start dialog's sign-in; without it, the cluster entry's credential
+    userName?: string
 }
 
-const RemoteFrame: React.FC<IRemoteFrameProps> = ({ remoteFront, clusterName }) => {
+const RemoteFrame: React.FC<IRemoteFrameProps> = ({ channelObject, accessString, userName }) => {
+    const clusterName = channelObject.clusterName
+    const mode = useTheme().palette.mode
+    const modeRef = useRef(mode)
+    modeRef.current = mode
+    const linkRef = useRef<IRemoteGuestLink>()
     const frameRef = useRef<HTMLIFrameElement | null>(null)
     const [attempt, setAttempt] = useState(0)       // another attempt is another iframe, loaded from scratch
-    const [state, setState] = useState(ERemoteFrontState.CONNECTING)
+    const [state, setState] = useState(ERemoteState.CONNECTING)
     const [detail, setDetail] = useState<string>()
     const [shown, setShown] = useState(false)       // once the front is in, a cut does not cover it: it recovers by itself
 
     useEffect(() => {
         if (!frameRef.current) return
         setShown(false)
-        return remoteFront.attach(frameRef.current, (newState, newDetail) => {
+        const onState = (newState: ERemoteState, newDetail?: string) => {
             setState(newState)
             setDetail(newDetail)
-            if (newState === ERemoteFrontState.READY) setShown(true)
-        })
-    }, [remoteFront, attempt])
+            if (newState === ERemoteState.READY) setShown(true)
+        }
+        /*
+            Read each time: the url carries the route ticket of the moment. The credential is the start dialog's
+            sign-in, or else the cluster entry's own one.
+        */
+        const link = attachGuest(frameRef.current, () => {
+            const credential = accessString ?? channelObject.accessString ?? ''
+            // with the entry's credential, the user is the entry's: its session's, when it is signed in to as a user
+            const user = accessString ? userName : channelObject.clusters?.find(c => c.name === clusterName)?.user
+            return channelObject.clusterUrl ? { backendUrl: channelObject.clusterUrl, accessString: credential, clusterName, user, mode: modeRef.current } : undefined
+        }, onState, () => channelObject.closeTab?.())     // Exit Kwirth inside: this tab is closed
+        linkRef.current = link
+        return link.detach
+    }, [attempt, accessString])
 
-    const failed = state === ERemoteFrontState.REFUSED || state === ERemoteFrontState.UNREACHABLE
+    // the Kwirth inside follows the light/dark of this window
+    useEffect(() => { linkRef.current?.refresh() }, [mode])
+
+    // a session of the start dialog that expired is not reconnected: it is signed in to again, from the same dialog
+    const signInAgain = accessString !== undefined && state === ERemoteState.REFUSED && channelObject.startChannel !== undefined
+    const reconnect = () => {
+        if (!signInAgain) {
+            setAttempt(previous => previous + 1)
+            return
+        }
+        (channelObject.data as IRemoteData).accessString = undefined
+        channelObject.startChannel?.()
+    }
+
+    const failed = state === ERemoteState.REFUSED || state === ERemoteState.UNREACHABLE
 
     return (
         <>
@@ -57,15 +90,16 @@ const RemoteFrame: React.FC<IRemoteFrameProps> = ({ remoteFront, clusterName }) 
                 <Typography variant='subtitle2'>{clusterName}</Typography>
                 <Chip size='small' variant='outlined' label={STATE_LABEL[state]} color={STATE_COLOR[state]} data-testid='remote-state' />
                 <Typography variant='caption' color='text.secondary' noWrap sx={{ flex: 1 }}>{shown ? detail : ''}</Typography>
-                <Button size='small' startIcon={<Refresh />} onClick={() => setAttempt(previous => previous + 1)}>Reconnect</Button>
+                {userName && <Typography variant='caption' color='text.secondary'>as {userName}</Typography>}
+                <Button size='small' startIcon={<Refresh />} onClick={reconnect}>{signInAgain ? 'Sign in again' : 'Reconnect'}</Button>
             </Box>
             <Box sx={{ position: 'relative', flex: 1, minHeight: 0 }}>
-                <iframe key={attempt} ref={frameRef} title={`Kwirth of ${clusterName}`} sandbox={SANDBOX} allow={ALLOW} src={remoteFront.url}
+                <iframe key={attempt} ref={frameRef} title={`Kwirth of ${clusterName}`} sandbox={SANDBOX} allow={ALLOW} src={remoteGuestUrl()}
                     style={{ width: '100%', height: '100%', border: 0, display: 'block', visibility: shown ? 'visible' : 'hidden' }} />
                 {!shown &&
                     <Box sx={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', p: 4 }}>
                         {failed
-                            ? <Alert severity={state === ERemoteFrontState.REFUSED ? 'error' : 'warning'}>{detail ?? STATE_LABEL[state]}</Alert>
+                            ? <Alert severity={state === ERemoteState.REFUSED ? 'error' : 'warning'}>{detail ?? STATE_LABEL[state]}</Alert>
                             : <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1.5 }}>
                                 <CircularProgress size={28} />
                                 <Typography variant='body2' color='text.secondary'>{detail ?? `Connecting to the Kwirth of ${clusterName}`}</Typography>
@@ -78,7 +112,6 @@ const RemoteFrame: React.FC<IRemoteFrameProps> = ({ remoteFront, clusterName }) 
 
 export const RemoteTabContent: React.FC<IContentProps> = (props: IContentProps) => {
     const data = props.channelObject.data as IRemoteData | undefined
-    const remoteFront = props.channelObject.remoteFront
 
     /*
         The tab fills the window from wherever it starts. The top is measured against the PAGE (+ scrollY), not the
@@ -102,12 +135,12 @@ export const RemoteTabContent: React.FC<IContentProps> = (props: IContentProps) 
         <>
             <ChannelAppBar channelObject={props.channelObject} icon={<RemoteIcon color='primary' />} name='Remote' />
             <Box ref={containerRef} sx={{ display: 'flex', flexDirection: 'column', height: `calc(100vh - ${containerTop}px)`, overflow: 'hidden' }}>
-                {data?.started && remoteFront && <RemoteFrame remoteFront={remoteFront} clusterName={props.channelObject.clusterName} />}
-                {(!data?.started || !remoteFront) &&
+                {data?.started && <RemoteFrame channelObject={props.channelObject} accessString={data.accessString} userName={data.userName} />}
+                {!data?.started &&
                     <Box sx={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', px: 4 }}>
-                        {remoteFront
-                            ? <ChannelNotStarted icon={<RemoteIcon color='primary' />} name='Remote' hint={`Remote not started. Start the channel to open the Kwirth of ${props.channelObject.clusterName}.`} channelObject={props.channelObject} />
-                            : <Alert severity='warning'>This version of Kwirth cannot open another Kwirth in a tab: it has to be updated.</Alert>}
+                        {data?.refusal
+                            ? <Alert severity='info' data-testid='remote-refusal'>{data.refusal}</Alert>
+                            : <ChannelNotStarted icon={<RemoteIcon color='primary' />} name='Remote' hint={`Remote not started. Start the channel to open the Kwirth of ${props.channelObject.clusterName}.`} channelObject={props.channelObject} />}
                     </Box>}
             </Box>
         </>

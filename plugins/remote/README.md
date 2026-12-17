@@ -31,8 +31,8 @@ The front inside the tab runs in an `iframe` sandboxed without `allow-same-origi
 their code there, and reach neither your session, nor your API keys, nor what your Kwirth keeps in the browser. The
 credential is handed over with a message, and never appears in an address.
 
-Inside, *Workspaces*, *User settings*, *Manage cluster list*, *Exit Kwirth* and *Pop out* are disabled: they need a
-user of that Kwirth, or the window itself.
+Inside, *Workspaces*, *User settings*, *Manage cluster list* and *Pop out* are disabled: they need a user of that
+Kwirth, or the window itself. *Exit Kwirth* closes the tab.
 
 ## Development
 
@@ -42,9 +42,9 @@ npm run build        # one-shot build into dist/
 npm run watch        # dev mode
 ```
 
-The front is the channel's bar and the `iframe`. The connection is the core's (`channelObject.remoteFront`), so the
-plugin never sees the other Kwirth's credential. The back does nothing: it is there so that Kwirth announces the
-channel.
+The front is the channel's bar, its start dialog and the `iframe`, which loads Kwirth's own front embedded
+(`?remote=1`). The plugin hands that front the cluster's url and the credential: the cluster entry's, or the key of a
+sign-in made in the start dialog. The back does nothing: it is there so that Kwirth announces the channel.
 
 The end-to-end tests are in the core, `front/e2e/tests/remote.spec.ts`, and need two Kwirths.
 

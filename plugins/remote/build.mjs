@@ -31,6 +31,7 @@ const kwirthGlobalsPlugin = {
             '@codemirror/theme-one-dark': 'window.__kwirth__.codeMirrorThemeOneDark',
             '@uiw/react-codemirror': 'window.__kwirth__.uiwReactCodeMirror',
             '@jfvilas/react-file-manager': 'window.__kwirth__.jfvilasReactFileManager',
+            'js-sha256': 'window.__kwirth__.jsSha256',
         }
         for (const pkg of Object.keys(globals)) {
             build.onResolve({ filter: new RegExp(`^${pkg.replace(/[.*+?^${}()|[\\]\\]/g, '\\$&')}$`) }, () => ({ path: pkg, namespace: 'kwirth-globals' }))

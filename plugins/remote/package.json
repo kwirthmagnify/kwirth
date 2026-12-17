@@ -5,7 +5,11 @@
     "extensionType": "plugin",
     "publisher": "@kwirthmagnify",
     "version": "0.1.0",
-    "tags": ["platform","operations","kubernetes"],
+    "tags": [
+        "platform",
+        "operations",
+        "kubernetes"
+    ],
     "description": "The whole of another Kwirth in a tab of yours: its menu, its managers and its channels, against the cluster you choose",
     "icon": "SettingsRemote",
     "requiresRestart": false,
@@ -16,9 +20,9 @@
         "watch": "node watch.mjs"
     },
     "dependencies": {
-        "@kwirthmagnify/kwirth-common": "^0.5.99",
+        "@kwirthmagnify/kwirth-common": "^0.5.100",
         "@kwirthmagnify/kwirth-common-back": "^0.6.0",
-        "@kwirthmagnify/kwirth-common-front": "^0.5.101"
+        "@kwirthmagnify/kwirth-common-front": "^0.5.103"
     },
     "devDependencies": {
         "@mui/icons-material": "7.1.2",
@@ -27,6 +31,7 @@
         "@types/node": "^20.12.13",
         "@types/react": "^18.3.0",
         "esbuild": "^0.27.2",
+        "js-sha256": "^1.0.0",
         "react": "^18.3.0",
         "react-dom": "^18.3.0",
         "typescript": "^5.4.0"
