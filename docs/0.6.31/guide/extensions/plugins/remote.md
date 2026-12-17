@@ -28,7 +28,14 @@ kwirth's: *Manage extensions* installs plugins in yours, *User security* edits y
 
 1. In the resource selector, choose the **Cluster** and the channel **remote**. There is nothing else to choose: the
    view becomes *none* by itself.
-2. Press **ADD**. The tab opens and connects; there is no *Start* to press.
+2. Press **ADD**. The start dialog asks which credential to enter with:
+
+   | Option | |
+   |---|---|
+   | **Use the credential of the cluster entry** | The API key, or the session, that the entry has in your cluster list |
+   | **Sign in as a user of that Kwirth** | A user and password of the other kwirth. The sign-in goes through the entry's connection, router included. The password is not kept: opening the tab again asks for it |
+
+3. Press **Start**. A wrong password keeps the dialog open, with the reason.
 
 Open as many as you like, **one tab per cluster**. They all stay alive while you look at another tab, with everything
 you have open inside them.
@@ -40,48 +47,51 @@ run against its cluster, in tabs of its own.
 |---|---|
 | **The cluster's name** | The name of the entry in your cluster list. The kwirth inside has a stripe with the same colour as the cluster's dot in your tabs, so it cannot be mistaken for yours |
 | **State** | *Connecting*, *Connected*, *No connection* or *Access refused*, with the reason beside it |
-| **Reconnect** | Loads it again from scratch. What was open inside is closed |
+| **as *user*** | Who you signed in as, when you did it from the start dialog |
+| **Reconnect** | Loads it again from scratch. What was open inside is closed. With a sign-in whose session has ended it becomes **Sign in again**, which opens the start dialog |
 
 After a cut it recovers by itself, and what you had open inside is still there. *Reconnect* is for when you want to
 start again.
 
 ## What you can do there
 
-**What the entry's credential allows**, and it is the other kwirth that decides. With an API key with the `admin` scope
-you administer it; with a narrower one, its administration options do not appear.
+**What the credential allows**, and it is the other kwirth that decides. With an API key with the `admin` scope, or a
+user who is an administrator there, you administer it; with less, its administration options do not appear.
 
 The connection is the one the entry has. If it goes through a [router](../routers/index) such as Bridge, **everything**
 goes through it: your browser never talks to the other kwirth directly.
 
-If the entry uses a [login](../../admin/06-cluster-management#signing-in-to-a-cluster) and there is no session, or it has
-expired, kwirth asks for the user and password when you open the tab or press *Reconnect*.
+If the entry uses a [login](../../admin/06-cluster-management#signing-in-to-a-cluster), its credential is that session.
+When the session has ended, the tab says *Access refused*: sign in again in your cluster list, or open the tab with
+**Sign in as a user**.
 
 ## What is different inside
 
-These options need a user of that kwirth or the window itself, and the tab has neither. They are shown **disabled**:
+With a **user** behind the tab —a sign-in from the start dialog, or an entry that uses a login— it is that user's kwirth:
+*Workspaces*, *User settings* and *Manage cluster list* work, and what you save there is saved in the other kwirth,
+for that user. With an **API key** there is no user, and those three are shown disabled: *no user behind this session*.
 
-| Option | Why |
+| Option | Inside a remote tab |
 |---|---|
-| *Workspaces*, *User settings* | They are saved for a user, and the tab works with the entry's credential |
-| *Manage cluster list* | Your list is the one in your own kwirth |
-| *Exit Kwirth* | Close the tab instead |
-| *Pop out*, in the tab's menu | Not available for a remote kwirth |
+| *Exit Kwirth* | Asks for confirmation and closes the tab |
+| *Pop out*, in the tab's menu | Not available: the remote tab keeps its content mounted, and inside it there is no window to move to |
 
 The light or dark mode follows your kwirth's.
 
-**remote** is disabled for your own cluster, and inside another remote tab.
+On your own cluster, and inside another remote tab, the tab opens with a message saying why it cannot be used there.
 
 ## Security
 
 The kwirth inside runs **isolated from yours**. The other kwirth's extensions run their code in your browser, and from
-the tab they can reach neither your session, nor your API keys, nor what your kwirth keeps in the browser. The entry's
-key is handed to the tab directly and never appears in an address.
+the tab they can reach neither your session, nor your API keys, nor what your kwirth keeps in the browser. The
+credential is handed to the tab with a message and never appears in an address.
 
 ## If something goes wrong
 
 | What you see | What it means |
 |---|---|
-| *remote* is disabled: *this is your own Kwirth* | You have chosen your own cluster. Choose another one |
-| **Access refused** | The entry's key has expired or has been deleted there, or the session has ended. Replace the key in *Manage cluster list*, or press *Reconnect* to sign in |
+| *… is your own Kwirth* | You have chosen your own cluster. Choose another one |
+| **Access refused** | The entry's key has expired or has been deleted there, or the session has ended. Replace the key, or sign in again, in *Manage cluster list*; or open the tab signing in as a user |
+| *Invalid user or password* in the start dialog | Wrong user or password. Users who sign in to that kwirth through an identity provider (SSO) cannot sign in from here |
 | **No connection** · *Its Kwirth does not answer* | The other kwirth is stopped, or the network or the router does not reach it. It is tried again every 15 seconds |
 | Something inside fails although it says *Connected* | The tab uses **your** version of the kwirth application against **its** server. If one is much older than the other, update it |

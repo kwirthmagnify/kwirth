@@ -118,7 +118,8 @@ kwirth's: *Manage extensions*, *User security*, *API security* and *Kwirth setti
 the resource selector shows.
 
 To administer the other kwirth, open its cluster with the **[Remote](../extensions/plugins/remote)** channel: the whole
-of it, menu included, in a tab of yours. It needs an entry whose credential has the `admin` scope there.
+of it, menu included, in a tab of yours. To administer it you need the `admin` scope there: in the entry's credential,
+or in the user you sign in as from the tab's start dialog.
 
 ## How cross-cluster access works
 
