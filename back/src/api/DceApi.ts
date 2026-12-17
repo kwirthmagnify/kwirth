@@ -1,4 +1,5 @@
 import { Router, Request, Response, raw } from 'express'
+import { IDceRegistryEntry } from '@kwirthmagnify/kwirth-common'
 import { DceManager } from '../tools/DceManager'
 import { ELogComponent, logError, logInfo } from '../tools/Logging'
 import { ApiKeyApi } from './ApiKeyApi'
@@ -15,6 +16,23 @@ import { frontCacheControl, isCacheableFrontRequest, sendFrontScript } from '../
     `/:id/front` serves the front.js with no key, like every other extension's front: a <script> tag
     cannot send headers. It carries no secrets — it is the same code the package publishes.
 */
+
+/**
+ *  A DCE's status as the listing sends it. Its `instance` goes too — its data, the functions do not travel — but only
+ *  when it CAN be serialised: an object holding a timer (a lens with its daily scan) is circular, and one such DCE
+ *  turned the whole listing into a 500. Without it, the state and the cause still say how its back end is.
+ */
+export const serializableStatus = (entry: IDceRegistryEntry | undefined): IDceRegistryEntry | undefined => {
+    if (entry?.instance === undefined) return entry
+    try {
+        JSON.stringify(entry.instance)
+        return entry
+    }
+    catch {
+        return { state: entry.state, error: entry.error }
+    }
+}
+
 export class DceApi {
     router: Router
     private manager: DceManager
@@ -31,7 +49,7 @@ export class DceApi {
         this.router.get('/', async (_req: Request, res: Response) => {
             try {
                 const metas = await this.manager.listInstalled()
-                res.json(metas.map(m => ({ ...m, back: this.manager.status(m.id) })))
+                res.json(metas.map(m => ({ ...m, back: serializableStatus(this.manager.status(m.id)) })))
             }
             catch (err) {
                 res.status(500).json({ error: String(err) })
