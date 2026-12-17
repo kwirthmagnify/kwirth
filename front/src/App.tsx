@@ -8,12 +8,11 @@ import { AccountCircle } from './icons'
 // model
 import { Cluster, IClusterInfo } from './model/Cluster'
 import { resolveRemoteChannelHost } from './tools/ChannelResolution'
-import { bindClusterUrl, clusterBaseUrl, setClusterRouting } from './tools/ClusterRouting'
+import { bindClusterUrl, clusterBaseUrl, moveClusterRouting, setClusterRouting } from './tools/ClusterRouting'
 import { RemoteConnection } from './tools/RemoteConnection'
 import { startRouteTickets } from './tools/RouteTickets'
 import { IRemoteFrontConnection, IRemoteFrontGuest } from './tools/RemoteFront'
-import { createRemoteFront } from './tools/RemoteFrontLink'
-import { needsLogin } from './tools/ClusterLogin'
+import { isLoginCluster, needsLogin } from './tools/ClusterLogin'
 
 // components
 import { RenameTab } from './components/common/RenameTab'
@@ -24,7 +23,6 @@ import { ManageApiSecurity } from './components/security/ManageApiSecurity'
 import { Login } from './components/login/Login'
 import { SignupDialog } from './components/login/SignupDialog'
 import { ManageClusters } from './components/home/ManageClusters'
-import { ClusterLoginDialog, EClusterLoginReason } from './components/home/ClusterLoginDialog'
 import { ManageUserSecurity } from './components/security/ManageUserSecurity'
 import { ResourceSelector } from './components/home/ResourceSelector'
 import { TabContent } from './components/home/TabContent'
@@ -181,9 +179,11 @@ const App: React.FC<IAppProps> = (props:IAppProps) => {
     const backendUrlRef = useRef(backendUrl)        // for what outlives a render: in a remote tab the url changes
     backendUrlRef.current = backendUrl
     const [remoteError, setRemoteError] = useState('')
-    // the open 'remote' tabs: how each one sends its connection again, and the sign-in one of them is waiting for
-    const remoteLinks = useRef<Set<() => void>>(new Set())
-    const [remoteSignIn, setRemoteSignIn] = useState<{ cluster: Cluster, done: (signedIn: boolean) => void }>()
+    /*
+        Whether there is a user of the Kwirth this front works against behind the session: always, except embedded with
+        an API key. What is kept per user (cluster list, settings, workspaces) needs one.
+    */
+    const hasUser = (): boolean => !props.remote || props.remote.connection.user !== undefined
     const [accessString,setAccessString] = useState('')
     const [msgBox, setMsgBox] =useState(<></>)
 
@@ -274,11 +274,8 @@ const App: React.FC<IAppProps> = (props:IAppProps) => {
     const homepageIdMounted = useRef(false)
     const themeNameMounted = useRef(false)
 
-    const modeRef = useRef(mode)
-    modeRef.current = mode
     useEffect(() => {
         localStorage.setItem('kwirth.mode', mode)
-        for (const resend of remoteLinks.current) resend()      // the remote tabs follow the light/dark of this window
     }, [mode])
 
     // Closing or reloading Kwirth closes the tabs' windows of their own: the tabs live here (plans/completed/tab-popout, D7)
@@ -872,10 +869,19 @@ const App: React.FC<IAppProps> = (props:IAppProps) => {
         catch { return '' }
     }
 
+    // A cluster as the tabs are told about it. 'user' only for an entry signed in to as a user, with its session alive
+    const clusterSummaryOf = (c: Cluster) => ({
+        name: c.name,
+        home: !!c.home,
+        user: isLoginCluster(c) && !needsLogin(c) ? c.remoteUser : undefined,
+        reachable: c.home ? true : !!c.enabled,
+        resources: clusterResources(c.accessString)
+    })
+
     useEffect( () => {
         clustersRef.current = clusters
         // the clusters a tab is told about: the ones the user switched off are not among them
-        const summary = clusters.filter(c => c.inUse !== false).map(c => ({ name: c.name, home: !!c.home, reachable: c.home ? true : !!c.enabled, resources: clusterResources(c.accessString) }))
+        const summary = clusters.filter(c => c.inUse !== false).map(clusterSummaryOf)
         console.log(`[fedtrace][clusters] summary pushed to tabs: ${JSON.stringify(summary)} (total=${clusters.length}, home=${clusters.filter(c => c.home).length})`)
         tabs.current.forEach(tab => {
             if (tab.channel.requirements.clusterManagement) tab.channelObject.clusters = summary
@@ -1038,8 +1044,8 @@ const App: React.FC<IAppProps> = (props:IAppProps) => {
         srcCluster.accessString = myAccessString
         srcCluster.home = true
         srcCluster.enabled = true
-        // in a remote tab there is no cluster list, so nothing to route: the remote's routers are its own
-        if (!props.remote) applyHomeRouting(srcCluster)
+        // embedded with an API key there is no cluster list, so nothing to route
+        if (hasUser()) applyHomeRouting(srcCluster)
         let srcMetricsRequired = Array.from(srcCluster.kwirthData.channels).reduce( (prev, current) => { return prev || current.metrics}, false)
         if (srcMetricsRequired) getMetricsNames(srcCluster)
         return srcCluster
@@ -1061,7 +1067,7 @@ const App: React.FC<IAppProps> = (props:IAppProps) => {
 
             // get previously configured clusters
             let clusterList:Cluster[]=[]
-            if (!props.isDesktop && !props.remote) {
+            if (!props.isDesktop && hasUser()) {
                 let response = await fetch (`${backendUrl}/store/${user?.id}/clusters/list`, addGetAuthorization(accessString))
                 if (response.status===200) {
                     /*
@@ -1117,8 +1123,8 @@ const App: React.FC<IAppProps> = (props:IAppProps) => {
                 return
             }
         }
-        // a remote tab has no user of that Kwirth behind it: it works with the defaults and saves nothing
-        else if (!props.remote) {
+        // embedded with an API key there is no user behind it: it works with the defaults and saves nothing
+        else if (hasUser()) {
             let resp = await fetch (`${backendUrl}/store/${user?.id}/settings/general`, addGetAuthorization(accessString))
             if (resp.status===200) {
                 let json=await resp.json()
@@ -1136,7 +1142,7 @@ const App: React.FC<IAppProps> = (props:IAppProps) => {
             if (props.isDesktop) {
                 localStorage.setItem('settingsGeneral', JSON.stringify(userSettingsRef.current))
             }
-            else if (!props.remote) {
+            else if (hasUser()) {
                 let payload = JSON.stringify(userSettingsRef.current)
                 fetch (`${backendUrl}/store/${user.id}/settings/general`, addPostAuthorization(accessString, payload))
             }
@@ -1170,13 +1176,6 @@ const App: React.FC<IAppProps> = (props:IAppProps) => {
     /** What an installed channel's front asks for; undefined when its front is not loaded. */
     const frontRequirementsOf = (channelId: string): IChannelRequirements | undefined =>
         createChannelInstance(frontChannelsRef.current.get(channelId))?.requirements
-
-    // A channel that opens another Kwirth has nothing to do on this very one, nor inside another remote tab
-    const channelBlockedReason = (channelId: string, cluster: Cluster): string | undefined => {
-        if (!frontRequirementsOf(channelId)?.remoteFront) return undefined
-        if (props.remote) return 'not inside a remote tab'
-        return cluster.home ? 'this is your own Kwirth' : undefined
-    }
 
     const onChangeCluster = (clusterName:string) => {
         if (!clusters) return
@@ -1322,12 +1321,6 @@ const App: React.FC<IAppProps> = (props:IAppProps) => {
         if (newTab.channel.requirements.notifier) newTab.channelObject.notify = notify
         if (newTab.channel.requirements.notifications) newTab.channelObject.notifications = notifications.current
         if (newTab.channel.requirements.palette) newTab.channelObject.setPalette = (palette:string) => setMode(palette as 'light'|'dark')
-        if (newTab.channel.requirements.remoteFront) newTab.channelObject.remoteFront = createRemoteFront({
-            cluster: () => clustersRef.current.find(c => c.name === newTab.channelObject.clusterName),
-            mode: () => modeRef.current,
-            signIn: target => new Promise<boolean>(resolve => setRemoteSignIn({ cluster: target, done: resolve })),
-            links: remoteLinks.current
-        })
         // The managers are the HOME's: on a tab of another cluster they would manage a Kwirth that is not the tab's (plans/remote, D6)
         if (newTab.channel.requirements.openManager && cluster.home) newTab.channelObject.openManager = openManager
         if (newTab.channel.requirements.multiCluster) {
@@ -1394,7 +1387,7 @@ const App: React.FC<IAppProps> = (props:IAppProps) => {
             }
         }
         if (newTab.channel.requirements.clusterManagement) {
-            newTab.channelObject.clusters = clustersRef.current.filter(c => c.inUse !== false).map(c => ({ name: c.name, home: !!c.home, reachable: c.home ? true : !!c.enabled, resources: clusterResources(c.accessString) }))
+            newTab.channelObject.clusters = clustersRef.current.filter(c => c.inUse !== false).map(clusterSummaryOf)
             newTab.channelObject.selectedClusterName = selectedClusterName
             newTab.channelObject.openClusterManager = () => setShowManageClusters(true)
             newTab.channelObject.selectCluster = (clusterName: string) => {
@@ -1483,6 +1476,10 @@ const App: React.FC<IAppProps> = (props:IAppProps) => {
             setChannelMessageAction({ action: EChannelRefreshAction.REFRESH })
         }
         newTab.channelObject.stopChannel = () => stopTabChannel(newTab)
+        newTab.channelObject.closeTab = () => {
+            closeTab(newTab)
+            setChannelMessageAction({ action: EChannelRefreshAction.REFRESH })
+        }
         newTab.channelObject.isExtensionLicensed = (type: string, id: string) => licenseInfo ? (licenseInfo.extensions[type]?.includes(id) ?? false) : true
         if (newTab.channel.requirements.userSettings) {
             // console.log(user)
@@ -2099,20 +2096,23 @@ const App: React.FC<IAppProps> = (props:IAppProps) => {
         setChannelMessageAction({ action: EChannelRefreshAction.REFRESH })
     }
 
-    const onClickTabRemove = () => {
-        setAnchorMenuTab(null)
-        if (!selectedTab.current) return
+    // the tab menu's Remove, and channelObject.closeTab: the tab passed, which need not be the selected one
+    const closeTab = (tab: ITabObject) => {
+        removeTab(tab)
 
-        removeTab(selectedTab.current)
-
-        let current = tabs.current.findIndex(t => t === selectedTab.current)
-        let newTabs = tabs.current.filter(t => t !== selectedTab.current)
+        let current = tabs.current.findIndex(t => t === tab)
+        let newTabs = tabs.current.filter(t => t !== tab)
 
         if (current >= newTabs.length) current--
         if (current >= 0 && current<newTabs.length) newTabs[current].channelPending = false
-        if (current>=0) selectedTab.current = newTabs[current]
         tabs.current = newTabs
-        selectedTab.current = undefined
+        if (selectedTab.current === tab) selectedTab.current = undefined
+    }
+
+    const onClickTabRemove = () => {
+        setAnchorMenuTab(null)
+        if (!selectedTab.current) return
+        closeTab(selectedTab.current)
     }
 
     const menuTabOptionSelected = (option: MenuTabOption) => {
@@ -2561,7 +2561,12 @@ const App: React.FC<IAppProps> = (props:IAppProps) => {
                 setShowAbout(true)
                 break
             case MenuDrawerOption.Exit:
-                setLogged(false)
+                setMsgBox(MsgBoxYesNo('Exit Kwirth', 'Everything open in this Kwirth will be closed. Do you want to exit?', setMsgBox, (button) => {
+                    if (button !== MsgBoxButtons.Yes) return
+                    // embedded, there is no login page to go back to: whoever embeds this front decides what leaving it means
+                    if (props.remote) props.remote.exit()
+                    else setLogged(false)
+                }))
                 break
         }
     }
@@ -2925,6 +2930,7 @@ const App: React.FC<IAppProps> = (props:IAppProps) => {
         if (!home) return
         // the tabs read the url from their cluster's entry (bindClusterUrl); the key, each has its own copy
         home.url = connection.backendUrl
+        if (hasUser()) moveClusterRouting(connection.backendUrl)
         home.accessString = connection.accessString
         for (const tab of tabs.current) {
             if (tab.channelObject.accessString === previousKey) tab.channelObject.accessString = connection.accessString
@@ -2946,8 +2952,8 @@ const App: React.FC<IAppProps> = (props:IAppProps) => {
             }
             entered = true
             const user: IUser = {
-                id: connection.userName,
-                name: connection.userName,
+                id: connection.user ?? '',
+                name: connection.user ?? 'API key',
                 password: '',
                 accessKey: accessKeyDeserialize(connection.accessString),
                 resources: ''
@@ -3103,13 +3109,13 @@ const App: React.FC<IAppProps> = (props:IAppProps) => {
                 { !fullscreenTab &&
                     <Drawer sx={{ flexShrink: 0, '& .MuiDrawer-paper': {mt: '64px'} }} anchor="left" open={menuDrawerOpen} onClose={() => setMenuDrawerOpen(false)}>
                         <Stack direction={'column'}>
-                            <MenuDrawer optionSelected={menuDrawerOptionSelected} uploadSelected={handleUpload} selectedClusterName={homeCluster?.name} hasAdminScope={hasAdminScope()} remote={props.remote !== undefined}/>
+                            <MenuDrawer optionSelected={menuDrawerOptionSelected} uploadSelected={handleUpload} selectedClusterName={homeCluster?.name} hasAdminScope={hasAdminScope()} hasUser={hasUser()}/>
                         </Stack>
                     </Drawer>
                 }
 
                 { !fullscreenTab && 
-                    <ResourceSelector clusters={clusters.filter(c => c.inUse !== false)} backChannels={backChannels} onAdd={(res) => onResourceSelectorAdd(res, false, undefined)} onChangeCluster={onChangeCluster} sx={{ mt:1, ml:1 }} tabs={tabs.current} data-refresh={channelMessageAction} resourceSelected={resourceSelected} frontChannels={frontChannels} enabledChannels={user?.enabledChannels} onOpenClusters={recheckClusters} onClusterSignedIn={onClusterSignedIn} channelBlockedReason={channelBlockedReason}/>
+                    <ResourceSelector clusters={clusters.filter(c => c.inUse !== false)} backChannels={backChannels} onAdd={(res) => onResourceSelectorAdd(res, false, undefined)} onChangeCluster={onChangeCluster} sx={{ mt:1, ml:1 }} tabs={tabs.current} data-refresh={channelMessageAction} resourceSelected={resourceSelected} frontChannels={frontChannels} enabledChannels={user?.enabledChannels} onOpenClusters={recheckClusters} onClusterSignedIn={onClusterSignedIn}/>
                 }
                 
                 <Stack
@@ -3278,9 +3284,6 @@ const App: React.FC<IAppProps> = (props:IAppProps) => {
                 { showSelectWorkspace && <SelectWorkspace onSelect={onSelectWorkspaceClosed} values={workspaces} action={selectWorkspaceAction}/> }
                 { workspacePickerMode && <WorkspacePickerDialog title={workspacePickerMode === 'export' ? 'Select workspaces to export' : 'Select workspaces to import'} workspaceNames={workspacePickerNames} onConfirm={onWorkspacePickerConfirm} onCancel={() => setWorkspacePickerMode(null)} /> }
                 { showManageClusters && <ManageClusters onClose={onManageClustersClosed} clusters={clusters} notify={notify}/> }
-                { remoteSignIn && <ClusterLoginDialog cluster={remoteSignIn.cluster} reason={remoteSignIn.cluster.accessString ? EClusterLoginReason.EXPIRED : EClusterLoginReason.NO_SESSION}
-                    onSignedIn={signedIn => { setRemoteSignIn(undefined); void onClusterSignedIn(signedIn).finally(() => remoteSignIn.done(true)) }}
-                    onCancel={() => { setRemoteSignIn(undefined); remoteSignIn.done(false) }} /> }
                 { showApiSecurity && <ManageApiSecurity onClose={() => setShowApiSecurity(false)} /> }
                 { showUserSecurity && <ManageUserSecurity onClose={() => setShowUserSecurity(false)} /> }
                 { showPluginManagerDialog && <ExtensionManagerDialog

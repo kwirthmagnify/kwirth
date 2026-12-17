@@ -34,6 +34,12 @@ export const setClusterRouting = (baseUrl: string, routers: IRouterData[] | unde
     return changed
 }
 
+/*
+    The same core, now reached at another url: an embedded front whose address carries a ticket of the embedder's
+    own, renewed every few minutes. The route ticket was issued by that core, so it is still good and is kept.
+*/
+export const moveClusterRouting = (baseUrl: string): void => { routingBaseUrl = baseUrl }
+
 export const clusterRouters = (): IRouterData[] => routingRouters
 
 // Whether any router of this core needs the session's ticket

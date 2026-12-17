@@ -45,8 +45,8 @@ interface IMenuDrawerProps {
     uploadSelected: (a:React.ChangeEvent<HTMLInputElement>) => void
     selectedClusterName?: string
     hasAdminScope:boolean
-    /** Inside a 'remote' tab (plans/remote): what belongs to the user's own Kwirth is disabled. */
-    remote?: boolean
+    /** Whether there is a user behind the session (not so with an API key): what is kept per user needs one. */
+    hasUser: boolean
   }
 
 const MenuDrawer: React.FC<IMenuDrawerProps> = (props:IMenuDrawerProps) => {
@@ -73,13 +73,13 @@ const MenuDrawer: React.FC<IMenuDrawerProps> = (props:IMenuDrawerProps) => {
         optionSelected(opt)
     }
 
-    // why an option that needs a user of THIS Kwirth, or its window, is disabled inside a remote tab
-    const notInRemote = props.remote && <Typography variant='caption' sx={{ ml: 1, color: 'text.secondary' }}>not in a remote tab</Typography>
+    // why an option that is kept per user is disabled
+    const noUser = !props.hasUser && <Typography variant='caption' sx={{ ml: 1, color: 'text.secondary' }}>no user behind this session</Typography>
 
     const menu=(
         <MenuList sx={{height:'85vh', minWidth: 320}}>
-            <MenuItem disabled={props.remote} onClick={() => setWorkspacesOpen(prev => !prev)} sx={{ justifyContent: 'space-between' }}>
-                <span><FolderOpen />&nbsp;Workspaces{notInRemote}</span>
+            <MenuItem disabled={!props.hasUser} onClick={() => setWorkspacesOpen(prev => !prev)} sx={{ justifyContent: 'space-between' }}>
+                <span><FolderOpen />&nbsp;Workspaces{noUser}</span>
                 {workspacesOpen ? <ExpandMore fontSize="small" /> : <ChevronRight fontSize="small" />}
             </MenuItem>
             <Collapse in={workspacesOpen} timeout="auto" unmountOnExit>
@@ -93,7 +93,7 @@ const MenuDrawer: React.FC<IMenuDrawerProps> = (props:IMenuDrawerProps) => {
                     <MenuItem sx={{ pl: 4 }} component='label'><input type="file" hidden accept=".kwirth.json" onChange={(event) => { setWorkspacesOpen(false); props.uploadSelected(event) }}/><ImportExport/>&nbsp;Import workspaces from file</MenuItem>
                 </MenuList>
             </Collapse>
-            <MenuItem onClick={() => optionSelected(MenuDrawerOption.SettingsUser)} disabled={props.remote}><Settings/>&nbsp;User settings{notInRemote}</MenuItem>
+            <MenuItem onClick={() => optionSelected(MenuDrawerOption.SettingsUser)} disabled={!props.hasUser}><Settings/>&nbsp;User settings{noUser}</MenuItem>
             <MenuItem onClick={() => optionSelected(MenuDrawerOption.SettingsKwirth)} disabled={props.selectedClusterName===undefined}><Settings/>&nbsp;Kwirth settings</MenuItem>
             {/*
                 Portability is not a setting: it is an operation over the whole installation, extensions
@@ -101,7 +101,7 @@ const MenuDrawer: React.FC<IMenuDrawerProps> = (props:IMenuDrawerProps) => {
             */}
             <MenuItem onClick={() => optionSelected(MenuDrawerOption.SettingsExport)} disabled={props.selectedClusterName===undefined}><Download/>&nbsp;Kwirth export</MenuItem>
             <MenuItem onClick={() => optionSelected(MenuDrawerOption.SettingsImport)} disabled={props.selectedClusterName===undefined}><Upload/>&nbsp;Kwirth import</MenuItem>
-            <MenuItem onClick={() => optionSelected(MenuDrawerOption.ManageCluster)} disabled={props.remote}><Edit/>&nbsp;Manage cluster list{notInRemote}</MenuItem>
+            <MenuItem onClick={() => optionSelected(MenuDrawerOption.ManageCluster)} disabled={!props.hasUser}><Edit/>&nbsp;Manage cluster list{noUser}</MenuItem>
             <Divider/>
             { props.hasAdminScope &&
                 <div>
@@ -143,7 +143,7 @@ const MenuDrawer: React.FC<IMenuDrawerProps> = (props:IMenuDrawerProps) => {
                 </div>
             }
             <MenuItem onClick={() => optionSelected(MenuDrawerOption.About)}><Info />&nbsp;About Kwirth...</MenuItem>
-            <MenuItem onClick={() => optionSelected(MenuDrawerOption.Exit)} disabled={props.remote}><ExitToApp />&nbsp;Exit Kwirth{notInRemote}</MenuItem>
+            <MenuItem onClick={() => optionSelected(MenuDrawerOption.Exit)}><ExitToApp />&nbsp;Exit Kwirth</MenuItem>
         </MenuList>
     )
 

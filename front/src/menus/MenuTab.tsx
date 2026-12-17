@@ -44,8 +44,10 @@ const MenuTab: React.FC<IMenuTabProps> = (props:IMenuTabProps) => {
     // why 'Pop out' cannot be used for this tab, or undefined when it can
     const popOutDisabledReason = isDesktopRuntime()
         ? 'Not available in the desktop app'
-        : isRemoteFront() || props.selectedTab?.channel.requirements.remoteFront
-            ? 'Not available for a remote Kwirth'
+        : isRemoteFront()
+            ? 'Not available in an embedded Kwirth'
+        : props.selectedTab?.channel.requirements.keepMounted
+            ? 'This tab keeps its content mounted: it cannot move to another window'
         : props.selectedTabIndex < 0
             ? 'No tab selected'
             : props.selectedTab?.popout && !props.selectedTab.popout.closed

@@ -93,8 +93,6 @@ interface IResourceSelectorProps {
     sx: SxProps
     frontChannels?: Map<string, TChannelConstructor>
     enabledChannels?: string[]
-    /** Why a channel cannot be opened on this cluster, when the reason is not its resources; undefined = it can. */
-    channelBlockedReason?: (channelId: string, cluster: Cluster) => string | undefined
     onOpenClusters?: () => void     // the cluster list was opened: its entries are checked again
     /** A LOGIN cluster was just signed in to (its entry holds the new key): keep it and read the cluster. */
     onClusterSignedIn?: (cluster: Cluster) => Promise<void>
@@ -415,7 +413,6 @@ const ResourceSelector: React.FC<IResourceSelectorProps> = (props:IResourceSelec
         if (cluster === undefined) return false
         if (channel === EInstanceMessageChannel.NONE || channel ==='') return false
         if (!props.backChannels.some(c => c.id === channel)) return false       // kept from another cluster, and this one does not have it
-        if (props.channelBlockedReason?.(channel, cluster) !== undefined) return false
         if (view===EInstanceConfigView.NONE) return true
         if (view===EInstanceConfigView.CLUSTER) return true
         if (view==='') return false
@@ -677,20 +674,19 @@ const ResourceSelector: React.FC<IResourceSelectorProps> = (props:IResourceSelec
                                 reason you have to hover for is half a reason anyway.
                             */
                             const unfitCluster = !channelFitsCluster(c, selectedClusterType)
-                            const blocked = props.channelBlockedReason?.(c.id, cluster)
                             return (
-                                <MenuItem key={c.id} value={c.id} disabled={!channelFitsView(c, view) || unfitCluster || blocked !== undefined}>
+                                <MenuItem key={c.id} value={c.id} disabled={!channelFitsView(c, view) || unfitCluster}>
                                     <Stack direction='row' sx={{
                                         alignItems: 'center'
                                     }}>
                                         {icon}
                                         <span>{c.id}</span>
-                                        {(unfitCluster || blocked !== undefined) && <Typography
+                                        {unfitCluster && <Typography
                                             variant='caption'
                                             sx={{
                                                 color: 'text.disabled',
                                                 ml: 1
-                                            }}>{blocked ?? channelNeeds(c)}</Typography>}
+                                            }}>{channelNeeds(c)}</Typography>}
                                         {c.mode === EChannelMode.REMOTE && <RemoteBadge operative={!!resolveRemoteChannelHost(c.id, cluster.clusterInfo?.id ?? '', props.clusters)} />}
                                     </Stack>
                                 </MenuItem>

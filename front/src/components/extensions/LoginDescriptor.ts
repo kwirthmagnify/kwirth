@@ -3,7 +3,6 @@ import { Launch, LockPerson } from '@kwirthmagnify/kwirth-common-front/icons'
 import { EExtensionType, IConfigFieldDef } from '@kwirthmagnify/kwirth-common'
 import { EManagerSection, IExtensionAction, IExtensionManagerDescriptor, IExtensionCardModel, IExtensionVerdict } from './extensionManagerModel'
 import { ConfigFormDialog } from './ConfigFormDialog'
-import { isRemoteFront } from '../../tools/RemoteFront'
 
 /*
     The `login` type's descriptor for the generic manager (plan: plans/completed/extension-managers-ui/PLAN.md).
@@ -60,13 +59,12 @@ const canUninstall = (l: IInstalledLogin): IExtensionVerdict => {
 /*
     Opens that login's page in another tab, to see it without logging out.
 
-    The address is the SAME one whoever is looking came in through —origin and path, which is not always
-    the root: Kwirth is also served under a rootPath— plus ?loginExt=<id>, which is how the front end
-    decides to paint an extension's login instead of its own. It is the same shape LoginExtensionPage
-    builds for its returnTo, not a new convention.
+    The address is the front of the Kwirth being managed —every back serves it at <its url>/front/, rootPath
+    included— and not this page's: an embedded front is served by another Kwirth than the one it manages.
+    Plus ?loginExt=<id>, which is how the front end decides to paint an extension's login instead of its own.
 */
-const openLoginPage = (id: string) => {
-    window.open(`${window.location.origin}${window.location.pathname}?loginExt=${encodeURIComponent(id)}`, '_blank', 'noopener')
+const openLoginPage = (backendUrl: string, id: string) => {
+    window.open(`${backendUrl}/front/?loginExt=${encodeURIComponent(id)}`, '_blank', 'noopener')
 }
 
 const loginDescriptor: IExtensionManagerDescriptor<IInstalledLogin, ILoginManifestEntry> = {
@@ -87,14 +85,12 @@ const loginDescriptor: IExtensionManagerDescriptor<IInstalledLogin, ILoginManife
     canUninstall,
 
     // Installed only: a login page that is not installed yet cannot be opened.
-    actions: (e, section): IExtensionAction[] => section === EManagerSection.INSTALLED
+    actions: (e, section, backendUrl): IExtensionAction[] => section === EManagerSection.INSTALLED
         ? [{
             icon: React.createElement(Launch, { fontSize: 'small' }),
-            // in a remote tab this page's address is the user's own Kwirth, and the other one's may not be reachable from here
-            tooltip: isRemoteFront() ? 'Open it from that Kwirth: its login page has no address here' : 'Open login page in new tab',
-            disabled: isRemoteFront(),
+            tooltip: 'Open login page in new tab',
             color: 'primary',
-            onClick: () => openLoginPage((e as IInstalledLogin).id)
+            onClick: () => openLoginPage(backendUrl, (e as IInstalledLogin).id)
           }]
         : [],
 
