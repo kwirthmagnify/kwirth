@@ -60,8 +60,10 @@ const RemoteFrame: React.FC<IRemoteFrameProps> = ({ channelObject, accessString,
         const link = attachGuest(frameRef.current, () => {
             const credential = accessString ?? channelObject.accessString ?? ''
             // with the entry's credential, the user is the entry's: its session's, when it is signed in to as a user
-            const user = accessString ? userName : channelObject.clusters?.find(c => c.name === clusterName)?.user
-            return channelObject.clusterUrl ? { backendUrl: channelObject.clusterUrl, accessString: credential, clusterName, user, mode: modeRef.current } : undefined
+            const entry = channelObject.clusters?.find(c => c.name === clusterName)
+            const user = accessString ? userName : entry?.user
+            // clusterUrl is the way to reach it (a router's route, with its ticket); entry.url is the Kwirth's own address
+            return channelObject.clusterUrl ? { backendUrl: channelObject.clusterUrl, accessString: credential, clusterName, user, url: entry?.url, mode: modeRef.current } : undefined
         }, onState, () => channelObject.closeTab?.())     // Exit Kwirth inside: this tab is closed
         linkRef.current = link
         return link.detach
@@ -94,7 +96,8 @@ const RemoteFrame: React.FC<IRemoteFrameProps> = ({ channelObject, accessString,
                 <Button size='small' startIcon={<Refresh />} onClick={reconnect}>{signInAgain ? 'Sign in again' : 'Reconnect'}</Button>
             </Box>
             <Box sx={{ position: 'relative', flex: 1, minHeight: 0 }}>
-                <iframe key={attempt} ref={frameRef} title={`Kwirth of ${clusterName}`} sandbox={SANDBOX} allow={ALLOW} src={remoteGuestUrl()}
+                {/* another credential is another iframe too: the front inside announced itself to the link of the previous one, and does not again */}
+                <iframe key={`${attempt}|${accessString ?? ''}`} ref={frameRef} title={`Kwirth of ${clusterName}`} sandbox={SANDBOX} allow={ALLOW} src={remoteGuestUrl()}
                     style={{ width: '100%', height: '100%', border: 0, display: 'block', visibility: shown ? 'visible' : 'hidden' }} />
                 {!shown &&
                     <Box sx={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', p: 4 }}>

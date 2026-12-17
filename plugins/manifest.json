@@ -2,6 +2,21 @@
   {
     "extensionType": "plugin",
     "id": "remote",
+    "version": "0.1.1",
+    "tags": [
+      "platform",
+      "operations",
+      "kubernetes"
+    ],
+    "name": "Remote",
+    "url": "https://registry.npmjs.org/@kwirthmagnify/kwirth-plugin-remote/-/kwirth-plugin-remote-0.1.1.tgz",
+    "description": "The whole of another Kwirth in a tab of yours: its menu, its managers and its channels, against the cluster you choose",
+    "icon": "SettingsRemote",
+    "website": "https://kwirthmagnify.dev"
+  },
+  {
+    "extensionType": "plugin",
+    "id": "remote",
     "version": "0.1.0",
     "tags": [
       "platform",

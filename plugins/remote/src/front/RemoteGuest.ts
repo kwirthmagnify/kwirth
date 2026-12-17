@@ -23,6 +23,7 @@ export interface IRemoteGuestConnection {
     accessString: string
     clusterName: string
     user?: string            // absent: an API key, with no user behind it
+    url?: string             // the cluster entry's url: where the front inside opens that Kwirth's pages in another browser tab
     mode: PaletteMode
 }
 
