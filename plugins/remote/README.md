@@ -43,7 +43,7 @@ npm run watch        # dev mode
 ```
 
 The front is the channel's bar, its start dialog and the `iframe`, which loads Kwirth's own front embedded
-(`?remote=1`). The plugin hands that front the cluster's url and the credential: the cluster entry's, or the key of a
+(`?embedded=1`). The plugin hands that front the cluster's url and the credential: the cluster entry's, or the key of a
 sign-in made in the start dialog. The back does nothing: it is there so that Kwirth announces the channel.
 
 The end-to-end tests are in the core, `front/e2e/tests/remote.spec.ts`, and need two Kwirths.

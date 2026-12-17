@@ -1,7 +1,7 @@
 import type { PaletteMode } from '@mui/material'
 
 /*
-    The plugin's end of Kwirth's embedded front (front/src/tools/RemoteFront.ts in the core, '?remote=1'): it hands
+    The plugin's end of Kwirth's embedded front (front/src/tools/EmbeddedFront.ts in the core, '?embedded=1'): it hands
     the connection over to the front running in the iframe and keeps it up to date.
 
     How they meet: the embedded front says it is ready (a message with nothing in it) and gets the connection with a
@@ -17,7 +17,7 @@ export enum ERemoteState {
     UNREACHABLE = 'unreachable'
 }
 
-/** What the embedded front needs. Same shape as the core's IRemoteFrontConnection. */
+/** What the embedded front needs. Same shape as the core's IEmbeddedFrontConnection. */
 export interface IRemoteGuestConnection {
     backendUrl: string
     accessString: string
@@ -33,10 +33,10 @@ export interface IRemoteGuestLink {
     detach: () => void
 }
 
-const REMOTE_PARAM = 'remote'
-const READY_MESSAGE = 'kwirth-remote-ready'
-const CONNECTION_MESSAGE = 'kwirth-remote-connection'
-const EXIT_MESSAGE = 'kwirth-remote-exit'
+const EMBEDDED_PARAM = 'embedded'
+const READY_MESSAGE = 'kwirth-embedded-ready'
+const CONNECTION_MESSAGE = 'kwirth-embedded-connection'
+const EXIT_MESSAGE = 'kwirth-embedded-exit'
 const CHECK_EVERY_MS = 15_000       // well under the minute a route ticket is renewed ahead of its expiry
 const CHECK_TIMEOUT_MS = 10_000
 
@@ -52,7 +52,7 @@ const messageOf = (data: unknown): IGuestMessage | undefined => {
 }
 
 /** The page to load in the iframe: Kwirth's own front, embedded, whatever path it is served under. */
-export const remoteGuestUrl = (): string => `${window.location.origin}${window.location.pathname}?${REMOTE_PARAM}=1`
+export const remoteGuestUrl = (): string => `${window.location.origin}${window.location.pathname}?${EMBEDDED_PARAM}=1`
 
 /*
     Connects the iframe with the connection 'source' gives, read every time: the url carries the route ticket of the
