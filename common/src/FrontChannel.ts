@@ -46,7 +46,6 @@ interface IChannelRequirements {
     */
     frontOnly?: boolean
     keepMounted?: boolean        // its content stays mounted (hidden) while another tab is shown
-    remoteFront?: boolean        // core wires channelObject.remoteFront: Kwirth's own front against the tab's cluster
 }
 
 export { ENotifyLevel, EChannelRefreshAction }
