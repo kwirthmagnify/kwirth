@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import path from 'path'
 import fs from 'fs'
-import { isExtensionTag } from '@kwirthmagnify/kwirth-common'
+import { isExtensionTag, isNamespacedTag } from '@kwirthmagnify/kwirth-common'
 
 /*
     Every extension in the tree carries its tags, and only catalogue ones (plans/completed/extension-taxonomy, D6).
@@ -21,11 +21,16 @@ const REPO_ROOT = path.resolve(process.cwd(), '..')
 const TYPE_DIRS = ['plugins', 'providers', 'senders', 'themes', 'homepages', 'idps', 'logins', 'webhooks', 'aitoolsets', 'dces', 'routers']
 const MANIFESTS = [...TYPE_DIRS, 'docs', 'packs', 'marketplace'].map(d => path.join(d, 'manifest.json'))
 
-/** What is wrong with a tags value, or undefined: a non-empty list, all from the catalogue. */
-const tagsProblem = (tags: unknown): string | undefined => {
+/**
+ *  What is wrong with a tags value, or undefined: a non-empty list, all from the catalogue. A DCE may carry, besides,
+ *  namespaced tags (`excubitor:lens`, plans/dce-namespaced-tags) — but still one of the catalogue at least, which is
+ *  what the marketplace shows.
+ */
+const tagsProblem = (tags: unknown, isDce: boolean): string | undefined => {
     if (!Array.isArray(tags) || tags.length === 0) return 'no tags'
-    const unknown = tags.filter(t => !isExtensionTag(t))
-    return unknown.length ? `not in the catalogue: ${unknown.join(', ')}` : undefined
+    const unknown = tags.filter(t => !isExtensionTag(t) && !(isDce && isNamespacedTag(t)))
+    if (unknown.length) return `not in the catalogue: ${unknown.join(', ')}`
+    return tags.some(isExtensionTag) ? undefined : 'no catalogue tag'
 }
 
 /*
@@ -54,7 +59,7 @@ test('every extension package.json carries catalogue tags', () => {
     const files = extensionPackages()
     assert.ok(files.length > 50, `only ${files.length} extensions found — is the cwd back/?`)
     const wrong = files
-        .map(file => ({ file, problem: tagsProblem((JSON.parse(fs.readFileSync(file, 'utf-8')) as { tags?: unknown }).tags) }))
+        .map(file => ({ file, problem: tagsProblem((JSON.parse(fs.readFileSync(file, 'utf-8')) as { tags?: unknown }).tags, path.relative(REPO_ROOT, file).startsWith(`dces${path.sep}`)) }))
         .filter(r => r.problem)
         .map(r => `${path.relative(REPO_ROOT, r.file)}: ${r.problem}`)
     assert.deepEqual(wrong, [])
@@ -68,7 +73,7 @@ test('every manifest entry carries catalogue tags', () => {
         if (!fs.existsSync(file)) continue
         for (const entry of JSON.parse(fs.readFileSync(file, 'utf-8')) as { extensionType?: string, id?: string, version?: string, tags?: unknown }[]) {
             entries++
-            const problem = tagsProblem(entry.tags)
+            const problem = tagsProblem(entry.tags, entry.extensionType === 'dce')
             if (problem) wrong.push(`${manifest} ${entry.extensionType}/${entry.id}@${entry.version}: ${problem}`)
         }
     }
