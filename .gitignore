@@ -95,6 +95,7 @@ kwirth-bundled.json
 /providers/aws/
 /providers/fluentbit/
 /providers/cloud-config/
+/providers/repo-config/
 /providers/v16/
 /providers/object-mapper/
 /providers/agent-metrics/
