@@ -40,6 +40,12 @@ interface IChannelRequirements {
     openManager?: boolean
     clusterManagement?: boolean
     multiCluster?: boolean       // channel federates across clusters → core wires getClusters() + openRemoteChannels()
+    /*
+        The channel needs nothing from the back end of the cluster it is opened on: it is offered on ANY cluster of
+        the list as long as it is installed in the user's own Kwirth, and its tab opens no WebSocket.
+    */
+    frontOnly?: boolean
+    keepMounted?: boolean        // its content stays mounted (hidden) while another tab is shown
 }
 
 export { ENotifyLevel, EChannelRefreshAction }

@@ -1,3 +1,4 @@
+import './tools/memoryStorage'     // first: before any module that may read localStorage
 import * as React from 'react'
 import * as MUIMaterial from '@mui/material'
 import * as MUIIcons from '@kwirthmagnify/kwirth-common-front/icons'
@@ -15,18 +16,20 @@ import uiwReactCodeMirror from '@uiw/react-codemirror'
 import { FileManager as _rfmFileManager } from '@jfvilas/react-file-manager'
 import * as recharts from 'recharts'
 import * as reactDom from 'react-dom'
+import * as jsSha256 from 'js-sha256'
 import ReactDOM from 'react-dom/client'
 import App from './App'
 import { SnackbarProvider } from 'notistack'
 import { BrowserRouter } from 'react-router-dom'
 import { installScopedStorage } from './tools/ScopedStorage'
 import { isDesktopRuntime } from './tools/runtime'
+import { acceptRemoteFront, isIsolatedWindow, isRemoteFront } from './tools/RemoteFront'
 // @ts-ignore
 import './index.css'
 
 declare global {
     interface Window {
-        __kwirth__: { React: typeof React; ReactDOM: typeof reactDom; MUI: { material: typeof MUIMaterial; icons: typeof MUIIcons }; kwirthCommon: typeof kwirthCommon; kwirthCommonFront: typeof kwirthCommonFront; kwirthCommonAiFront: typeof kwirthCommonAiFront; codeMirrorView: typeof codeMirrorView; codeMirrorState: typeof codeMirrorState; codeMirrorCommands: typeof codeMirrorCommands; codeMirrorSearch: typeof codeMirrorSearch; codeMirrorLanguage: typeof codeMirrorLanguage; codeMirrorLangYaml: typeof codeMirrorLangYaml; codeMirrorThemeOneDark: typeof codeMirrorThemeOneDark; uiwReactCodeMirror: typeof uiwReactCodeMirror; jfvilasReactFileManager: { FileManager: typeof _rfmFileManager }; recharts: typeof recharts }
+        __kwirth__: { React: typeof React; ReactDOM: typeof reactDom; MUI: { material: typeof MUIMaterial; icons: typeof MUIIcons }; kwirthCommon: typeof kwirthCommon; kwirthCommonFront: typeof kwirthCommonFront; kwirthCommonAiFront: typeof kwirthCommonAiFront; codeMirrorView: typeof codeMirrorView; codeMirrorState: typeof codeMirrorState; codeMirrorCommands: typeof codeMirrorCommands; codeMirrorSearch: typeof codeMirrorSearch; codeMirrorLanguage: typeof codeMirrorLanguage; codeMirrorLangYaml: typeof codeMirrorLangYaml; codeMirrorThemeOneDark: typeof codeMirrorThemeOneDark; uiwReactCodeMirror: typeof uiwReactCodeMirror; jfvilasReactFileManager: { FileManager: typeof _rfmFileManager }; recharts: typeof recharts; jsSha256: typeof jsSha256 }
         __kwirth_plugins__: Record<string, any>
         __kwirth_senders__: Record<string, { ConfigDialog?: React.ComponentType<any>; nodeLabel?: string; nodeDescription?: string; nodeIcon?: string }>
         __kwirth_themes__: Record<string, { displayName: string; getThemeOptions: (mode: 'light' | 'dark') => any }>
@@ -79,8 +82,10 @@ if (typeof window !== 'undefined' && window.ResizeObserver && !(window as unknow
 
     React Flow and elk are not published here any more: they live in DCE `xyflow`, so a Kwirth with no
     diagrams does not load them.
+
+    js-sha256 is how Kwirth's login sends a password: an extension that signs in to a Kwirth uses this same one.
 */
-window.__kwirth__ = { React, ReactDOM: reactDom, MUI: { material: MUIMaterial, icons: MUIIcons }, kwirthCommon, kwirthCommonFront, kwirthCommonAiFront, codeMirrorView, codeMirrorState, codeMirrorCommands, codeMirrorSearch, codeMirrorLanguage, codeMirrorLangYaml, codeMirrorThemeOneDark, uiwReactCodeMirror, jfvilasReactFileManager: { FileManager: _rfmFileManager }, recharts }
+window.__kwirth__ = { React, ReactDOM: reactDom, MUI: { material: MUIMaterial, icons: MUIIcons }, kwirthCommon, kwirthCommonFront, kwirthCommonAiFront, codeMirrorView, codeMirrorState, codeMirrorCommands, codeMirrorSearch, codeMirrorLanguage, codeMirrorLangYaml, codeMirrorThemeOneDark, uiwReactCodeMirror, jfvilasReactFileManager: { FileManager: _rfmFileManager }, recharts, jsSha256 }
 window.__kwirth_plugins__ = {}
 window.__kwirth_senders__ = {}
 window.__kwirth_themes__ = {}
@@ -118,6 +123,26 @@ if (popoutId) {
 	// @ts-ignore — node16 resolution asks for an extension; webpack resolves the .tsx without one, as with './App'
 	const { PopoutApp } = await import('./components/popout/PopoutApp')
 	root.render(<SnackbarProvider><PopoutApp /></SnackbarProvider>)
+}
+/*
+    This front against ANOTHER Kwirth, inside a 'remote' tab (plans/remote): which one, and with what credential, is
+    given by the window that holds it. There is no login. Only in an isolated iframe: see tools/RemoteFront.
+*/
+else if (isRemoteFront()) {
+	if (isIsolatedWindow() && window.parent !== window) {
+		const remote = await acceptRemoteFront()
+		localStorage.setItem('kwirth.mode', remote.connection.mode)
+		root.render(
+			<BrowserRouter basename={rootPath}>
+				<SnackbarProvider>
+					<App backendUrl={remote.connection.backendUrl} isDesktop={false} auth='' authMethods={[]} remote={remote}/>
+				</SnackbarProvider>
+			</BrowserRouter>
+		)
+	}
+	else {
+		root.render(<p>This page only works inside a Remote tab of Kwirth.</p>)
+	}
 }
 else {
 console.log(`Getting auth`)

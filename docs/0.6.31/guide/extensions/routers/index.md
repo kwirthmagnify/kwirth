@@ -90,6 +90,9 @@ cluster** authenticates and authorizes you with it. A router never gives you mor
 If a routed entry's router is uninstalled, the entry stays — *Route* shows the router as *(not installed)* — and
 it simply does not connect until the router is back or you change the route.
 
+**The other kwirth's own menu**, its extensions and its users, are reached through the route too: open its cluster with
+the [Remote](../plugins/remote) channel.
+
 ## The log
 
 Everything a router does goes to Kwirth's log under the component **Routers** (`rout`), with the router's id:

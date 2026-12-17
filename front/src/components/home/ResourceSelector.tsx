@@ -279,7 +279,8 @@ const ResourceSelector: React.FC<IResourceSelectorProps> = (props:IResourceSelec
     const selectCluster = (value: string) => {
         let cluster = props.clusters?.find(c => c.name===value)!
         setCluster(cluster)
-        setView('')
+        // a channel that chooses no resources keeps its view: choosing it again is not a change, so nothing would give it back
+        setView(isAutonomous(props.backChannels.find(c => c.id === channel)) ? EInstanceConfigView.NONE : '')
         setAllNamespaces([])
         setNamespaces([])
         setAllControllers([])
@@ -411,6 +412,7 @@ const ResourceSelector: React.FC<IResourceSelectorProps> = (props:IResourceSelec
     const addable = () => {
         if (cluster === undefined) return false
         if (channel === EInstanceMessageChannel.NONE || channel ==='') return false
+        if (!props.backChannels.some(c => c.id === channel)) return false       // kept from another cluster, and this one does not have it
         if (view===EInstanceConfigView.NONE) return true
         if (view===EInstanceConfigView.CLUSTER) return true
         if (view==='') return false

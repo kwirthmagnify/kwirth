@@ -111,6 +111,16 @@ The whole point of adding clusters is that **each tab is bound to the cluster it
 
 This is what makes kwirth a **single pane of glass**: you don't switch context or log in again per cluster — you assemble one view that spans them.
 
+## Managing the other kwirth
+
+A channel opened on another cluster works on that **cluster**. The menu of your kwirth, however, is always your
+kwirth's: *Manage extensions*, *User security*, *API security* and *Kwirth settings* act on **yours**, whatever cluster
+the resource selector shows.
+
+To administer the other kwirth, open its cluster with the **[Remote](../extensions/plugins/remote)** channel: the whole
+of it, menu included, in a tab of yours. To administer it you need the `admin` scope there: in the entry's credential,
+or in the user you sign in as from the tab's start dialog.
+
 ## How cross-cluster access works
 
 When you select a remote cluster in the resource selector, kwirth transparently uses the **API key stored** for it — the one you pasted, or the one a *Login* entry got when you signed in — so you don't log in again while it lasts. A single session can span clusters:

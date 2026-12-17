@@ -686,7 +686,7 @@ const ExtensionManagerDialog =<TInstalled extends IMinimalEntry, TEntry extends 
     }
 
     const installedActions = (entry: TInstalled): IExtensionAction[] => {
-        const actions = [...(d.actions?.(entry, EManagerSection.INSTALLED) ?? [])]
+        const actions = [...(d.actions?.(entry, EManagerSection.INSTALLED, backendUrl) ?? [])]
         /*
             Visible and disabled with the reason, never hidden: an extension with no configuration has
             to SAY it has none, not leave the gap where everybody else's gear would be.
@@ -747,7 +747,7 @@ const ExtensionManagerDialog =<TInstalled extends IMinimalEntry, TEntry extends 
         const already = Boolean(current) && !isUpgrade
         const busy = installingKeys.has(key) || updatingKeys.has(key)
         return [
-            ...(d.actions?.(entry, EManagerSection.AVAILABLE) ?? []),
+            ...(d.actions?.(entry, EManagerSection.AVAILABLE, backendUrl) ?? []),
             {
                 icon: busy ? <CircularProgress size={16} /> : isUpgrade ? <Upgrade fontSize='small' /> : <Download fontSize='small' />,
                 // ⚠️ A DEV extension cannot be told to "uninstall first": it is not uninstalled, it is

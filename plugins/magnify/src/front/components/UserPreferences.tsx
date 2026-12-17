@@ -327,6 +327,11 @@ const UserPreferences: React.FC<IUserPreferencesProps> = (props:IUserPreferences
                         }}>— needs 'admin'</Typography>}
                 </AccordionSummary>
                 <AccordionDetails>
+                    {/* the core gives openManager only on a tab of its own cluster: the managers are its own, not this cluster's */}
+                    {!props.channelObject.openManager &&
+                        <Typography variant='body2' sx={{ color: 'text.secondary', mb: 1 }} data-testid='extensions-elsewhere'>
+                            {`These are the extensions of the Kwirth of '${props.channelObject.clusterName}'. To manage them, open that cluster with the 'remote' channel.`}
+                        </Typography>}
                     <Stack direction='row' spacing={1} useFlexGap sx={{
                         flexWrap: 'wrap'
                     }}>
@@ -346,7 +351,7 @@ const UserPreferences: React.FC<IUserPreferencesProps> = (props:IUserPreferences
                                         color: 'text.secondary',
                                         flexGrow: 1
                                     }}>{desc}</Typography>
-                                <Button size='small' onClick={() => props.channelObject.openManager?.(type)}>Manage</Button>
+                                <Button size='small' disabled={!props.channelObject.openManager} onClick={() => props.channelObject.openManager?.(type)}>Manage</Button>
                             </Box>
                         ))}
                     </Stack>

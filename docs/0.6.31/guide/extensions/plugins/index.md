@@ -27,6 +27,7 @@ Each card shows the plugin's **name**, **version**, a short **description** and 
 | 🛡️ [Trivy](trivy) | Vulnerability scanning | plugin |
 | 🔍 [Magnify](magnify) | Full cluster management (Lens/K9s-style) | plugin |
 | 🩺 [Status](status) | What this kwirth has inside and how it is doing: extensions, routes, databases, its own log | plugin |
+| 🪟 [Remote](remote) | The whole of another kwirth in a tab: its menu, its managers and its channels | plugin |
 | 🌳 [Topology](topology) | Interactive 3D cluster topology | plugin |
 | ✨ [Pinocchio](pinocchio) | AI/LLM analysis of Kubernetes events | plugin |
 | 🔎 [Censor](censor) | LLM-assisted log noise filtering | plugin |

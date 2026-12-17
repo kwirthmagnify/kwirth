@@ -35,6 +35,7 @@ export type TChannelConstructor = (new () => IChannel) | undefined
 export interface IClusterSummary {
     name: string
     home: boolean          // el cluster desde el que se lanzó Kwirth (antes 'source')
+    user?: string          // the user its credential belongs to: an entry signed in to as a user. Absent with an API key
 }
 
 // The full endpoint of a known cluster (name + url + accessString), so a channel can open connections to
@@ -141,6 +142,8 @@ export interface IChannelObject {
     exit?: () => void
     startChannel?: () => void   // starts this tab's channel exactly as the tab menu's Start does (its setup dialog first, when the channel has one)
     stopChannel?: () => void
+    closeTab?: () => void       // closes this tab, exactly as the tab menu's Remove does
+    /** Opens one of Kwirth's extension managers. They manage the user's OWN Kwirth, so it is absent on a tab of another cluster. */
     openManager?: (type: EExtensionType) => void
     metricsList?: Map<string, MetricDefinition>
     isExtensionLicensed?: (type: string, id: string) => boolean

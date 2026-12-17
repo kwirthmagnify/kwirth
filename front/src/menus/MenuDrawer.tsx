@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Collapse, Divider, MenuItem, MenuList } from "@mui/material"
+import { Collapse, Divider, MenuItem, MenuList, Typography } from "@mui/material"
 import { CallSplit, ChevronRight, Delete, Description, Download, Edit, ExpandMore, ExitToApp, FolderOpen, Home, Https, Hub, ImportExport, Info, Key, LockPerson, Memory, Palette, Person, RestartAlt, Save, SaveAs, Send, Settings, SmartToy, Upload, Construction } from '@kwirthmagnify/kwirth-common-front/icons'
 import { Extension, Factory } from '../icons'
 import { CreateNewFolder, FolderZip } from './icons'
@@ -45,6 +45,8 @@ interface IMenuDrawerProps {
     uploadSelected: (a:React.ChangeEvent<HTMLInputElement>) => void
     selectedClusterName?: string
     hasAdminScope:boolean
+    /** Whether there is a user behind the session (not so with an API key): what is kept per user needs one. */
+    hasUser: boolean
   }
 
 const MenuDrawer: React.FC<IMenuDrawerProps> = (props:IMenuDrawerProps) => {
@@ -71,10 +73,13 @@ const MenuDrawer: React.FC<IMenuDrawerProps> = (props:IMenuDrawerProps) => {
         optionSelected(opt)
     }
 
+    // why an option that is kept per user is disabled
+    const noUser = !props.hasUser && <Typography variant='caption' sx={{ ml: 1, color: 'text.secondary' }}>no user behind this session</Typography>
+
     const menu=(
         <MenuList sx={{height:'85vh', minWidth: 320}}>
-            <MenuItem onClick={() => setWorkspacesOpen(prev => !prev)} sx={{ justifyContent: 'space-between' }}>
-                <span><FolderOpen />&nbsp;Workspaces</span>
+            <MenuItem disabled={!props.hasUser} onClick={() => setWorkspacesOpen(prev => !prev)} sx={{ justifyContent: 'space-between' }}>
+                <span><FolderOpen />&nbsp;Workspaces{noUser}</span>
                 {workspacesOpen ? <ExpandMore fontSize="small" /> : <ChevronRight fontSize="small" />}
             </MenuItem>
             <Collapse in={workspacesOpen} timeout="auto" unmountOnExit>
@@ -88,7 +93,7 @@ const MenuDrawer: React.FC<IMenuDrawerProps> = (props:IMenuDrawerProps) => {
                     <MenuItem sx={{ pl: 4 }} component='label'><input type="file" hidden accept=".kwirth.json" onChange={(event) => { setWorkspacesOpen(false); props.uploadSelected(event) }}/><ImportExport/>&nbsp;Import workspaces from file</MenuItem>
                 </MenuList>
             </Collapse>
-            <MenuItem onClick={() => optionSelected(MenuDrawerOption.SettingsUser)}><Settings/>&nbsp;User settings</MenuItem>
+            <MenuItem onClick={() => optionSelected(MenuDrawerOption.SettingsUser)} disabled={!props.hasUser}><Settings/>&nbsp;User settings{noUser}</MenuItem>
             <MenuItem onClick={() => optionSelected(MenuDrawerOption.SettingsKwirth)} disabled={props.selectedClusterName===undefined}><Settings/>&nbsp;Kwirth settings</MenuItem>
             {/*
                 Portability is not a setting: it is an operation over the whole installation, extensions
@@ -96,7 +101,7 @@ const MenuDrawer: React.FC<IMenuDrawerProps> = (props:IMenuDrawerProps) => {
             */}
             <MenuItem onClick={() => optionSelected(MenuDrawerOption.SettingsExport)} disabled={props.selectedClusterName===undefined}><Download/>&nbsp;Kwirth export</MenuItem>
             <MenuItem onClick={() => optionSelected(MenuDrawerOption.SettingsImport)} disabled={props.selectedClusterName===undefined}><Upload/>&nbsp;Kwirth import</MenuItem>
-            <MenuItem onClick={() => optionSelected(MenuDrawerOption.ManageCluster)}><Edit/>&nbsp;Manage cluster list</MenuItem>
+            <MenuItem onClick={() => optionSelected(MenuDrawerOption.ManageCluster)} disabled={!props.hasUser}><Edit/>&nbsp;Manage cluster list{noUser}</MenuItem>
             <Divider/>
             { props.hasAdminScope &&
                 <div>

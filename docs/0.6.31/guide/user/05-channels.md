@@ -108,6 +108,7 @@ These are the channels you may find in the **Channel** dropdown. Which ones appe
 | **Fileman** | Browse container filesystems and volumes from one place. | [Fileman](../extensions/plugins/fileman) |
 | **Trivy** | Security / vulnerability findings from the Trivy scanner. | [Trivy](../extensions/plugins/trivy) |
 | **Magnify** | Full cluster management (Lens/K9s-style). | [Magnify](../extensions/plugins/magnify) |
+| **Remote** | The whole of another kwirth in a tab of yours: its menu, its managers and its channels. | [Remote](../extensions/plugins/remote) |
 | **Topology** | Interactive 3D visualization of cluster resources. | [Topology](../extensions/plugins/topology) |
 | **Censor** | LLM-assisted noise filtering for logs. | [Censor](../extensions/plugins/censor) |
 | **Pinocchio** | AI/LLM features on top of your observability data. | [Pinocchio](../extensions/plugins/pinocchio) |
