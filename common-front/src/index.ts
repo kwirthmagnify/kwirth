@@ -36,6 +36,7 @@ export interface IClusterSummary {
     name: string
     home: boolean          // el cluster desde el que se lanzó Kwirth (antes 'source')
     user?: string          // the user its credential belongs to: an entry signed in to as a user. Absent with an API key
+    url?: string           // its url as the user's cluster list has it: the Kwirth itself, never the route a router gives to reach it
 }
 
 // The full endpoint of a known cluster (name + url + accessString), so a channel can open connections to
