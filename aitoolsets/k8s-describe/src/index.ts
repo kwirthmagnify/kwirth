@@ -122,13 +122,28 @@ const containerStatus = (cs: TAnyObject) => ({
         : undefined
 })
 
+/*
+    A CPU with no suffix is in cores, and a model read `cpu: "200"` as 200 millicores (bot battery, 2026-12-16). The
+    unit is said here; what already carries its suffix (250m) and the full manifests stay as the cluster has them.
+*/
+const withCpuUnit = (amounts: TAnyObject): TAnyObject => {
+    const cpu = String(amounts.cpu ?? '')
+    return /^\d+(\.\d+)?$/.test(cpu) ? { ...amounts, cpu: `${cpu} ${Number(cpu) === 1 ? 'core' : 'cores'}` } : amounts
+}
+
+const resourcesOf = (ct: TAnyObject): TAnyObject | undefined => ct.resources && {
+    ...ct.resources,
+    ...(ct.resources.requests ? { requests: withCpuUnit(ct.resources.requests) } : {}),
+    ...(ct.resources.limits ? { limits: withCpuUnit(ct.resources.limits) } : {})
+}
+
 const specContainer = (ct: TAnyObject) => ({
-    name: ct.name, image: ct.image, resources: ct.resources,
+    name: ct.name, image: ct.image, resources: resourcesOf(ct),
     livenessProbe: !!ct.livenessProbe, readinessProbe: !!ct.readinessProbe, startupProbe: !!ct.startupProbe
 })
 
 const templateContainer = (ct: TAnyObject) => ({
-    name: ct.name, image: ct.image, resources: ct.resources,
+    name: ct.name, image: ct.image, resources: resourcesOf(ct),
     livenessProbe: !!ct.livenessProbe, readinessProbe: !!ct.readinessProbe
 })
 
@@ -559,7 +574,7 @@ const k8sDescribe: IAiToolset = {
                     // compared, the provenance to know which ones have to be looked at separately (those
                     // do not change with a revision).
                     const container = (ct: TAnyObject) => ({
-                        name: ct.name, image: ct.image, command: ct.command, args: ct.args, resources: ct.resources,
+                        name: ct.name, image: ct.image, command: ct.command, args: ct.args, resources: resourcesOf(ct),
                         env: (ct.env ?? []).map((e: TAnyObject) => ({ name: e.name, value: e.value, from: envSource(e) }))
                     })
 

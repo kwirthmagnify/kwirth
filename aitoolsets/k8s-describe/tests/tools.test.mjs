@@ -181,6 +181,39 @@ test('el estado de un contenedor conserva por que murio el anterior', async () =
     assert.equal(c.imageID, 'sha256:deadbeef')   // el digest delata una etiqueta mutable re-publicada
 })
 
+test('a CPU with no suffix says its unit: cores', async () => {
+    // A bot read `cpu: "200"` as 200 millicores (2026-12-16). What carries its suffix, and the memory, stay as they are.
+    const { host } = fakeHost()
+    const containers = [
+        { name: 'big', resources: { requests: { cpu: '200', memory: '1Gi' }, limits: { cpu: '250m' } } },
+        { name: 'one', resources: { requests: { cpu: '1' }, limits: { cpu: '0.5' } } },
+        { name: 'memory-only', resources: { limits: { memory: '64Mi' } } },
+        { name: 'empty', resources: {} },
+        { name: 'none' }
+    ]
+    const expected = [
+        { requests: { cpu: '200 cores', memory: '1Gi' }, limits: { cpu: '250m' } },
+        { requests: { cpu: '1 core' }, limits: { cpu: '0.5 cores' } },
+        { limits: { memory: '64Mi' } },
+        {},
+        undefined
+    ]
+    host.k8s.coreApi.readNamespacedPod = async () => ({ metadata: {}, spec: { containers }, status: {} })
+    host.k8s.appsApi.readNamespacedDeployment = async () => ({ spec: { template: { spec: { containers } } }, status: {} })
+    host.k8s.appsApi.listNamespacedReplicaSet = async () => ({
+        items: [{ metadata: { name: 'x-1', ownerReferences: [{ kind: 'Deployment', name: 'x' }] }, spec: { template: { spec: { containers } } } }]
+    })
+
+    const pod = await tool('describe_pod').execute({ namespace: 'p', name: 'x-1' }, host)
+    const controller = await tool('describe_controller').execute({ namespace: 'p', kind: 'Deployment', name: 'x' }, host)
+    const history = await tool('get_rollout_history').execute({ namespace: 'p', name: 'x' }, host)
+    assert.deepEqual(pod.spec.containers.map(c => c.resources), expected)
+    assert.deepEqual(controller.template.containers.map(c => c.resources), expected)
+    assert.deepEqual(history.revisions[0].containers.map(c => c.resources), expected)
+    // the object of the cluster is not written on
+    assert.equal(containers[0].resources.requests.cpu, '200')
+})
+
 // ── describe_service ─────────────────────────────────────────────────────────────────────────────────
 
 test('los endpoints distinguen los que sirven de los que no', async () => {
