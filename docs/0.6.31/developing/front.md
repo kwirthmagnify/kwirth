@@ -135,7 +135,7 @@ The core also fills in these, whatever your requirements. They are optional beca
 | `enterFullscreen()` | Puts this tab in full screen, for a channel that draws its own button. Disable the button when it is missing | 0.5.86 |
 | `exitFullscreen()` | Goes back from full screen | — |
 | `openManager(type)` | Opens one of kwirth's extension managers, with the `openManager` requirement. They are the user's **own** kwirth's, so from 0.5.101 it is missing on a tab of another cluster: disable the button, and say why | — |
-| `closeTab()` | Closes this tab, exactly as the tab menu's *Remove* does | 0.5.103 |
+| `closeTab()` | Closes this tab, exactly as the tab menu's *Remove* does | 0.5.101 |
 
 ## The bar in full screen
 

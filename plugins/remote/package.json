@@ -20,9 +20,9 @@
         "watch": "node watch.mjs"
     },
     "dependencies": {
-        "@kwirthmagnify/kwirth-common": "^0.5.100",
+        "@kwirthmagnify/kwirth-common": "^0.5.99",
         "@kwirthmagnify/kwirth-common-back": "^0.6.0",
-        "@kwirthmagnify/kwirth-common-front": "^0.5.103"
+        "@kwirthmagnify/kwirth-common-front": "^0.5.101"
     },
     "devDependencies": {
         "@mui/icons-material": "7.1.2",
