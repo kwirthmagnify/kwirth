@@ -2,7 +2,7 @@
 
 > **Type:** AI toolset<br>
 > **Package:** `kwirth-aitoolset-source-repos`, from a private marketplace<br>
-> **Tools:** 5<br>
+> **Tools:** 6<br>
 > **Needs from the host:** source repository credentials (`REPOS`)
 
 ## What it does
@@ -30,6 +30,7 @@ for everything else.
 | `list_repo_tree` | read | internal | Lists the files and directories at a given ref, optionally under one subdirectory. The answer to *"what is even in here?"*, and what keeps the model from inventing paths. |
 | `search_code` | read | internal | Finds **where** something is: a symbol, a config key, an error message. ⚠️ On GitHub it cannot search a revision — see below. |
 | `get_file_history` | read | internal | The commits that touched **one** file: who, when, and with what message — the full message, which is where the *why* of a change actually lives. |
+| `locate_stack_trace` | read | internal | Takes a **stack trace as text** and a repository, and returns, for each frame, the real file in the repo and the numbered code around the failing line — root cause first. Works for a trace from anywhere, not only a crashed pod. See below. |
 
 ## How the bot finds the repo and the revision
 
@@ -85,6 +86,47 @@ Each line comes **prefixed with its absolute number**:
 That prefix is not part of your file — it is stripped when quoting code. It exists because the alternative is
 the model *counting* lines, and counting is what makes an assistant report line 29 for something that lives
 in line 31.
+
+## From a stack trace to the code: `locate_stack_trace`
+
+Most application errors do not crash anything: a Java service logs an exception with its stack trace and goes
+on. The trace names `InvoiceCalculator.java:17` and a package, but not where that file lives in the repository —
+`samples/java/billing/src/main/java/com/acme/billing/`, `services/billing/src/...`, whatever the layout is.
+Without this tool the model works that path out by trying, and a wrong try reads like *"that file does not
+exist"*. `locate_stack_trace` does that step **with code**.
+
+It takes:
+
+| Input | Meaning |
+|---|---|
+| `trace` | The text that holds the trace, as it was logged. Log lines around it are fine. Up to 64 KB. |
+| `repo` | The repository URL or `owner/name`. **Any** repository: the trace can come from Kubernetes, ECS, a VM running an application server — wherever. |
+| `ref` | Optional. The revision that was running. Left out, the default branch is read, and the answer says so (`refOrigin: defaultBranch`): that code may not be the code that failed. |
+| `language` | Optional. Today `java`; detected from the text when left out. |
+
+And returns, for each error of the trace (the exception, its `Caused by:` chain and its `Suppressed:` ones):
+
+- each frame with a **state**, never a silence: `found` (with the path in the repo and **±10 numbered lines**
+  around the line, the same `" 17 | "` prefix as `get_source_file`), `notInRepo` (a JDK or library frame),
+  `ambiguous` (several files match — the candidates are listed), `noLocation` (`Native Method`,
+  `Unknown Source`), `lineOutOfRange`, `unreadable`, or `unknown` when the repository tree was too big to see
+  whole;
+- the **root cause first**: the deepest `Caused by:` is usually where the bug is;
+- `truncated` when anything was capped: at most 20 errors and 10 files read per call.
+
+How a frame is matched: by its **package path plus file name** (`com/acme/billing/InvoiceCalculator.java`) as a
+suffix of a path in the repository. A file that does not sit under the directory of its package is reported as
+not in the repo rather than matched by name alone — otherwise a library's `Utils.java` would match any
+`Utils.java` of yours, and the code quoted would not be the code that failed.
+
+The tool **does not explain** the error. It hands the model the right lines of the right files at the right
+revision; reading meaning into them is the model's job, like with every other tool here.
+
+The trace parsing is a table of readers per language, so other runtimes (.NET, Python) are added as readers
+without changing how frames are matched.
+
+> **Pass the trace as it was logged.** A chat box that turns line breaks into spaces, or a model that rewrites
+> the trace before calling the tool, loses frames — and a missing frame is code the answer will never quote.
 
 ## 🔴 On GitHub, searching cannot see a revision
 
