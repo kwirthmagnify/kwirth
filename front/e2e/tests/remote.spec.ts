@@ -47,7 +47,7 @@ test.describe('remote: another Kwirth in a tab', () => {
     let api: APIRequestContext
     let ownKey = ''
     let remoteKey = ''
-    let guestPage = ''          // the page of the embedded front, as the plugin builds it: this page's, with ?remote=1
+    let guestPage = ''          // the page of the embedded front, as the plugin builds it: this page's, with ?embedded=1
     let savedClusters: IStoredCluster[] | undefined
     let extraInstalled = false      // EXTRA_ID was installed in the remote by this run: if the test fails, afterAll takes it away
     const created: Record<string, string> = {}       // what it is for → id of a key made in the remote
@@ -121,7 +121,7 @@ test.describe('remote: another Kwirth in a tab', () => {
     }
 
     const inside = (name: string): FrameLocator => page.frameLocator(`iframe[title="Kwirth of ${name}"]`)
-    const guestFrame = (): Frame => page.frames().find(f => f.url().includes('remote=1'))!
+    const guestFrame = (): Frame => page.frames().find(f => f.url().includes('embedded=1'))!
     const shown = () => page.getByTestId('kept-tab').filter({ visible: true })
     const state = () => shown().getByTestId('remote-state')
     /** The tab menu of this Kwirth, or of the Kwirth inside a Remote tab. */
@@ -200,7 +200,7 @@ test.describe('remote: another Kwirth in a tab', () => {
         page.on('websocket', socket => sockets.push(socket.url()))
         await login(page, USER, process.env.KWIRTH_E2E_PASS)
         const here = new URL(page.url())
-        guestPage = `${here.origin}${here.pathname}?remote=1`
+        guestPage = `${here.origin}${here.pathname}?embedded=1`
     })
 
     test.afterAll(async () => {
@@ -326,7 +326,7 @@ test.describe('remote: another Kwirth in a tab', () => {
         await page.getByRole('tab', { name: /remote-1/i }).click()
         await expect(inside(DIRECT).getByText('Workload', { exact: true }).first()).toBeVisible()
         // moving a tab does not load either of them again: an iframe that moves in the page would
-        const mark = () => page.frames().filter(f => f.url().includes('remote=1') && f.parentFrame() === page.mainFrame())
+        const mark = () => page.frames().filter(f => f.url().includes('embedded=1') && f.parentFrame() === page.mainFrame())
         for (const frame of mark()) await frame.evaluate(() => { (window as unknown as { e2eMark: number }).e2eMark = 8 })
         await page.getByRole('tab', { name: /remote-2/i }).click()
         await tabMenu(/Move to left/)
@@ -529,10 +529,10 @@ test.describe('remote: another Kwirth in a tab', () => {
         expect(leaked).toEqual([])
     })
 
-    test('the page for remote tabs does not start on its own', async ({ browser }) => {
+    test('the embedded front does not start on its own', async ({ browser }) => {
         const alone = await browser.newPage()
         await alone.goto(guestPage)
-        await expect(alone.getByText('This page only works inside a Remote tab of Kwirth.')).toBeVisible()
+        await expect(alone.getByText('This page only works embedded in another page, which tells it the Kwirth to work against.')).toBeVisible()
         await alone.close()
     })
 })

@@ -1,10 +1,10 @@
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
-import type { IRemoteFrontConnection } from '../src/tools/RemoteFront.ts'
+import type { IEmbeddedFrontConnection } from '../src/tools/EmbeddedFront.ts'
 import { createMemoryStorage } from '../src/tools/memoryStorage.ts'
 
 /*
-    Kwirth's embedded front ('?remote=1'): it takes the connection from the window that embeds it, follows its changes
+    Kwirth's embedded front ('?embedded=1'): it takes the connection from the window that embeds it, follows its changes
     and tells it when the user leaves. Two windows that only share postMessage, as with an isolated iframe.
 */
 
@@ -22,7 +22,7 @@ class FakeWindow {
     }
 }
 
-const connection = (backendUrl: string, accessString = 'key'): IRemoteFrontConnection => ({ backendUrl, accessString, clusterName: 'lab', user: 'ana', mode: 'dark' })
+const connection = (backendUrl: string, accessString = 'key'): IEmbeddedFrontConnection => ({ backendUrl, accessString, clusterName: 'lab', user: 'ana', mode: 'dark' })
 const settle = () => new Promise(resolve => setTimeout(resolve, 20))
 
 // every channel a test opens is closed at the end: an open port keeps node's event loop alive (a page would just die)
@@ -38,7 +38,7 @@ const pair = async () => {
     guest.posting = host
     host.posting = guest
     Object.defineProperty(globalThis, 'window', { configurable: true, value: guest })
-    const tools = await import('../src/tools/RemoteFront.ts')
+    const tools = await import('../src/tools/EmbeddedFront.ts')
     return { host, guest, tools }
 }
 
@@ -46,15 +46,15 @@ const pair = async () => {
     A minimal embedder, as an extension would be: it answers the first 'ready' with the connection and a port, and
     keeps its end of the port.
 */
-const embed = (host: FakeWindow, guest: FakeWindow, first: IRemoteFrontConnection) => {
+const embed = (host: FakeWindow, guest: FakeWindow, first: IEmbeddedFrontConnection) => {
     const embedder: { port?: MessagePort, exits: number } = { exits: 0 }
     host.addEventListener('message', (event: MessageEvent) => {
         const message = event.data as { type?: string }
-        if (message?.type !== 'kwirth-remote-ready' || embedder.port) return
+        if (message?.type !== 'kwirth-embedded-ready' || embedder.port) return
         const channel = openChannel()
         embedder.port = channel.port1
-        embedder.port.onmessage = (portEvent: MessageEvent) => { if ((portEvent.data as { type?: string })?.type === 'kwirth-remote-exit') embedder.exits++ }
-        guest.postMessage({ type: 'kwirth-remote-connection', connection: first }, '*', [channel.port2])
+        embedder.port.onmessage = (portEvent: MessageEvent) => { if ((portEvent.data as { type?: string })?.type === 'kwirth-embedded-exit') embedder.exits++ }
+        guest.postMessage({ type: 'kwirth-embedded-connection', connection: first }, '*', [channel.port2])
     })
     return embedder
 }
@@ -62,19 +62,19 @@ const embed = (host: FakeWindow, guest: FakeWindow, first: IRemoteFrontConnectio
 test('the embedded front says it is ready and starts with the connection it is given', async () => {
     const { host, guest, tools } = await pair()
     embed(host, guest, connection('http://one'))
-    const embedded = await tools.acceptRemoteFront()
+    const embedded = await tools.acceptEmbeddedFront()
     assert.equal(embedded.connection.backendUrl, 'http://one')
 })
 
 test('every change of the connection arrives, and a late handler starts with the latest', async () => {
     const { host, guest, tools } = await pair()
     const embedder = embed(host, guest, connection('http://one'))
-    const embedded = await tools.acceptRemoteFront()
-    embedder.port!.postMessage({ type: 'kwirth-remote-connection', connection: connection('http://two') })
+    const embedded = await tools.acceptEmbeddedFront()
+    embedder.port!.postMessage({ type: 'kwirth-embedded-connection', connection: connection('http://two') })
     await settle()
     const seen: string[] = []
     embedded.onChange(c => seen.push(`${c.backendUrl} ${c.accessString}`))
-    embedder.port!.postMessage({ type: 'kwirth-remote-connection', connection: connection('http://two', 'other') })
+    embedder.port!.postMessage({ type: 'kwirth-embedded-connection', connection: connection('http://two', 'other') })
     await settle()
     assert.deepEqual(seen, ['http://two key', 'http://two other'])
 })
@@ -82,7 +82,7 @@ test('every change of the connection arrives, and a late handler starts with the
 test('leaving the embedded front tells the embedder', async () => {
     const { host, guest, tools } = await pair()
     const embedder = embed(host, guest, connection('http://one'))
-    const embedded = await tools.acceptRemoteFront()
+    const embedded = await tools.acceptEmbeddedFront()
     embedded.exit()
     await settle()
     assert.equal(embedder.exits, 1)
@@ -90,11 +90,11 @@ test('leaving the embedded front tells the embedder', async () => {
 
 test('the guest takes a connection from the window that holds it only', async () => {
     const { host, guest, tools } = await pair()
-    const accepted = tools.acceptRemoteFront()
+    const accepted = tools.acceptEmbeddedFront()
     const give = (from: FakeWindow, url: string) => {
         guest.posting = from
         const channel = openChannel()
-        guest.postMessage({ type: 'kwirth-remote-connection', connection: connection(url) }, '*', [channel.port2])
+        guest.postMessage({ type: 'kwirth-embedded-connection', connection: connection(url) }, '*', [channel.port2])
     }
     give(new FakeWindow(), 'http://intruder')
     await settle()

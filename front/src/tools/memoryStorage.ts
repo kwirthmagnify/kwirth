@@ -1,8 +1,8 @@
 /*
     A localStorage for a front that has none.
 
-    The front opened inside a 'remote' tab runs in an iframe sandboxed without 'allow-same-origin' (plan:
-    plans/remote), so that the remote Kwirth's extensions cannot reach this Kwirth's data. There the browser
+    The embedded front (tools/EmbeddedFront) runs in an iframe sandboxed without 'allow-same-origin', so that the
+    other Kwirth's extensions cannot reach the data of the Kwirth that serves it. There the browser
     THROWS on reading window.localStorage, and the core and the extensions read it freely. Here they get one kept
     in memory: it lasts what the tab lasts, and nothing of it is shared with anybody.
 

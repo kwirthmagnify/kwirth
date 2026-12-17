@@ -1,7 +1,7 @@
 import type { PaletteMode } from '@mui/material'
 
 /*
-    Kwirth's front EMBEDDED in an iframe of another page, working against the Kwirth that page tells it ('?remote=1').
+    Kwirth's front EMBEDDED in an iframe of another page, working against the Kwirth that page tells it ('?embedded=1').
     The core only knows this end; whoever embeds it (an extension, for instance) is the other one.
 
     How they meet: the embedded front says it is ready (a message with nothing in it), and the embedder answers with
@@ -15,7 +15,7 @@ import type { PaletteMode } from '@mui/material'
 */
 
 /** What the embedded front needs to work against a Kwirth. */
-export interface IRemoteFrontConnection {
+export interface IEmbeddedFrontConnection {
     backendUrl: string          // the one to connect to, as the embedder reaches it
     accessString: string
     clusterName: string         // the name the embedder gives it
@@ -25,37 +25,37 @@ export interface IRemoteFrontConnection {
 }
 
 /** The embedded front's end: the connection it starts with, how it learns that it changed, and how it leaves. */
-export interface IRemoteFrontGuest {
-    connection: IRemoteFrontConnection
-    onChange: (handler: (connection: IRemoteFrontConnection) => void) => void
+export interface IEmbeddedFrontGuest {
+    connection: IEmbeddedFrontConnection
+    onChange: (handler: (connection: IEmbeddedFrontConnection) => void) => void
     exit: () => void            // tells the embedder that the user left this front: what follows is the embedder's
 }
 
-const REMOTE_PARAM = 'remote'
-const READY_MESSAGE = 'kwirth-remote-ready'
-const CONNECTION_MESSAGE = 'kwirth-remote-connection'
-const EXIT_MESSAGE = 'kwirth-remote-exit'
+const EMBEDDED_PARAM = 'embedded'
+const READY_MESSAGE = 'kwirth-embedded-ready'
+const CONNECTION_MESSAGE = 'kwirth-embedded-connection'
+const EXIT_MESSAGE = 'kwirth-embedded-exit'
 const READY_EVERY_MS = 500          // said again until somebody answers: the embedder may attach after the first one
 
-interface IRemoteFrontMessage {
+interface IEmbeddedFrontMessage {
     type: string
     page?: string               // which load of the embedded front says it is ready
-    connection?: IRemoteFrontConnection
+    connection?: IEmbeddedFrontConnection
 }
 
-const messageOf = (data: unknown): IRemoteFrontMessage | undefined => {
-    const message = data as IRemoteFrontMessage | undefined
+const messageOf = (data: unknown): IEmbeddedFrontMessage | undefined => {
+    const message = data as IEmbeddedFrontMessage | undefined
     return message && typeof message === 'object' && typeof message.type === 'string' ? message : undefined
 }
 
 /** Whether this window was opened as an embedded front. */
-export const isRemoteFront = (): boolean => new URLSearchParams(window.location.search).has(REMOTE_PARAM)
+export const isEmbeddedFront = (): boolean => new URLSearchParams(window.location.search).has(EMBEDDED_PARAM)
 
 /** Whether this window is isolated from the Kwirth that serves it: its origin is opaque. */
 export const isIsolatedWindow = (): boolean => window.origin === 'null'
 
 /** Says it is ready and waits for the embedder's connection. */
-export const acceptRemoteFront = (): Promise<IRemoteFrontGuest> => new Promise(resolve => {
+export const acceptEmbeddedFront =(): Promise<IEmbeddedFrontGuest> => new Promise(resolve => {
     const onMessage = (event: MessageEvent) => {
         const message = messageOf(event.data)
         const port = event.ports[0]
@@ -63,8 +63,8 @@ export const acceptRemoteFront = (): Promise<IRemoteFrontGuest> => new Promise(r
         window.removeEventListener('message', onMessage)
         clearInterval(timer)
 
-        const handlers: ((connection: IRemoteFrontConnection) => void)[] = []
-        const guest: IRemoteFrontGuest = {
+        const handlers: ((connection: IEmbeddedFrontConnection) => void)[] = []
+        const guest: IEmbeddedFrontGuest = {
             connection: message.connection,
             // what arrived before anybody listened is not lost: the handler starts with the latest one
             onChange: handler => { handlers.push(handler); handler(guest.connection) },

@@ -11,7 +11,7 @@ import { resolveRemoteChannelHost } from './tools/ChannelResolution'
 import { bindClusterUrl, clusterBaseUrl, moveClusterRouting, setClusterRouting } from './tools/ClusterRouting'
 import { RemoteConnection } from './tools/RemoteConnection'
 import { startRouteTickets } from './tools/RouteTickets'
-import { IRemoteFrontConnection, IRemoteFrontGuest } from './tools/RemoteFront'
+import { IEmbeddedFrontConnection, IEmbeddedFrontGuest } from './tools/EmbeddedFront'
 import { isLoginCluster, needsLogin } from './tools/ClusterLogin'
 
 // components
@@ -81,8 +81,8 @@ import { ILlmProvider, ILlm, IUsageTotals, PROVIDERS_AVAILABLE } from '@kwirthma
 interface IAppProps {
     backendUrl:string
     isDesktop: boolean
-    /** This front works against ANOTHER Kwirth, inside a 'remote' tab (plans/remote): there is no login. */
-    remote?: IRemoteFrontGuest
+    /** This front is embedded in another page and works against ANOTHER Kwirth, the one that page tells it: there is no login. */
+    embedded?: IEmbeddedFrontGuest
     auth: string
     authMethods: IAuthMethod[]
     /** The channel to open right after a desktop login, named by whoever launched this Kwirth. */
@@ -176,17 +176,17 @@ const App: React.FC<IAppProps> = (props:IAppProps) => {
     const [refresh,setRefresh]=useState(0)
 
     const [backendUrl,setBackendUrl] = useState(props.backendUrl)
-    const backendUrlRef = useRef(backendUrl)        // for what outlives a render: in a remote tab the url changes
+    const backendUrlRef = useRef(backendUrl)        // for what outlives a render: embedded, the url changes
     backendUrlRef.current = backendUrl
-    const [remoteError, setRemoteError] = useState('')
+    const [embeddedError, setEmbeddedError] = useState('')
     /*
         Whether there is a user of the Kwirth this front works against behind the session: always, except embedded with
         an API key. What is kept per user (cluster list, settings, workspaces) needs one.
     */
-    const hasUser = (): boolean => !props.remote || props.remote.connection.user !== undefined
+    const hasUser = (): boolean => !props.embedded || props.embedded.connection.user !== undefined
     const [accessString,setAccessString] = useState('')
     // where this Kwirth's pages are opened in another browser tab: its own address, not the route an embedder reaches it by
-    const pageUrl = props.remote?.connection.url ?? backendUrl
+    const pageUrl = props.embedded?.connection.url ?? backendUrl
     const [msgBox, setMsgBox] =useState(<></>)
 
     const [clusters, setClusters] = useState<Cluster[]>([])
@@ -861,8 +861,8 @@ const App: React.FC<IAppProps> = (props:IAppProps) => {
             setLastWorkspaces([])
         let favWorkspaces = localStorage.getItem(`favWorkspaces.${uid}`)
         if (favWorkspaces) setFavWorkspaces(JSON.parse(favWorkspaces))
-        // In a remote tab the url is renewed every few minutes (a route ticket) and the session is the same: nothing starts again
-    },[logged, props.remote ? '' : backendUrl])
+        // Embedded, the url is renewed every few minutes (a route ticket) and the session is the same: nothing starts again
+    },[logged, props.embedded ? '' : backendUrl])
 
     // Scopes string of a stored cluster's access key (empty if missing/malformed) — so channels can validate
     // their own scope (e.g. Agora needs agora$read) without seeing the whole key.
@@ -1460,7 +1460,7 @@ const App: React.FC<IAppProps> = (props:IAppProps) => {
               previous list still there it opened the next context's Magnify against the previous home, with
               the previous key — 'Invalid API key' and an empty Magnify. Empty, it waits for the new home.
         */
-        if (newTab.channel.requirements.exit && !props.remote) newTab.channelObject.exit = () => {
+        if (newTab.channel.requirements.exit && !props.embedded) newTab.channelObject.exit = () => {
             clearTabs()
             setClusters([])
             setBackendUrl(props.backendUrl)
@@ -2567,7 +2567,7 @@ const App: React.FC<IAppProps> = (props:IAppProps) => {
                 setMsgBox(MsgBoxYesNo('Exit Kwirth', 'Everything open in this Kwirth will be closed. Do you want to exit?', setMsgBox, (button) => {
                     if (button !== MsgBoxButtons.Yes) return
                     // embedded, there is no login page to go back to: whoever embeds this front decides what leaving it means
-                    if (props.remote) props.remote.exit()
+                    if (props.embedded) props.embedded.exit()
                     else setLogged(false)
                 }))
                 break
@@ -2910,7 +2910,7 @@ const App: React.FC<IAppProps> = (props:IAppProps) => {
 
     /*
         Enters ANOTHER Kwirth with a credential of its own and no login: the desktop's 'remote (Kwirth)' contexts and
-        the remote tabs. Returns false when that Kwirth could not be read.
+        the embedded front. Returns false when that Kwirth could not be read.
     */
     const enterKwirth = async (url:string, accessString:string, user:IUser): Promise<boolean> => {
         setBackendUrl(url)
@@ -2923,8 +2923,8 @@ const App: React.FC<IAppProps> = (props:IAppProps) => {
         return await loadSourceCluster(url, accessString) !== undefined
     }
 
-    // A remote tab: what the window that holds this one sends, at first and every time it changes
-    const applyRemoteConnection = (connection: IRemoteFrontConnection) => {
+    // Embedded: what the window that holds this one sends, at first and every time it changes
+    const applyEmbeddedConnection = (connection: IEmbeddedFrontConnection) => {
         const home = clustersRef.current.find(c => c.home)
         const previousKey = home?.accessString
         setBackendUrl(connection.backendUrl)
@@ -2941,16 +2941,16 @@ const App: React.FC<IAppProps> = (props:IAppProps) => {
     }
 
     useEffect(() => {
-        if (!props.remote) return
-        let mode = props.remote.connection.mode
+        if (!props.embedded) return
+        let mode = props.embedded.connection.mode
         let entered = false
-        props.remote.onChange(connection => {
+        props.embedded.onChange(connection => {
             if (connection.mode !== mode) {
                 mode = connection.mode
                 setMode(mode)
             }
             if (entered) {
-                applyRemoteConnection(connection)
+                applyEmbeddedConnection(connection)
                 return
             }
             entered = true
@@ -2962,8 +2962,8 @@ const App: React.FC<IAppProps> = (props:IAppProps) => {
                 resources: ''
             }
             enterKwirth(connection.backendUrl, connection.accessString, user)
-                .then(ok => { if (ok) setLogged(true); else setRemoteError('This Kwirth could not be read.') })
-                .catch(err => setRemoteError(`This Kwirth could not be read: ${err}`))
+                .then(ok => { if (ok) setLogged(true); else setEmbeddedError('This Kwirth could not be read.') })
+                .catch(err => setEmbeddedError(`This Kwirth could not be read: ${err}`))
         })
     }, [])
 
@@ -3012,12 +3012,12 @@ const App: React.FC<IAppProps> = (props:IAppProps) => {
     // Settings, export and import are always this Kwirth's, whatever cluster the resource selector is on (plans/remote, D5)
     const homeCluster = clusters.find(c => c.home)
 
-    if (!logged && props.remote) {
+    if (!logged && props.embedded) {
         return (
             <ThemeProvider theme={theme}>
                 <CssBaseline />
                 <Box sx={{ position: 'fixed', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    { remoteError ? <Typography color='error' data-testid='remote-error'>{remoteError}</Typography> : <CircularProgress /> }
+                    { embeddedError ? <Typography color='error' data-testid='embedded-error'>{embeddedError}</Typography> : <CircularProgress /> }
                 </Box>
             </ThemeProvider>
         )
@@ -3071,7 +3071,7 @@ const App: React.FC<IAppProps> = (props:IAppProps) => {
             )}
             <SessionContext.Provider value={{ user, accessString: accessString, logged, backendUrl, pageUrl }}>
                 { !fullscreenTab &&
-                    <AppBar position='sticky' elevation={0} sx={{ zIndex: 1300, height:'64px', ...(props.remote ? { borderLeft: `6px solid ${clusterColor(props.remote.connection.clusterName, mode).dot}` } : {}) }}>
+                    <AppBar position='sticky' elevation={0} sx={{ zIndex: 1300, height:'64px', ...(props.embedded ? { borderLeft: `6px solid ${clusterColor(props.embedded.connection.clusterName, mode).dot}` } : {}) }}>
                     <Toolbar>
                         <IconButton size='large' edge='start' color='inherit' aria-label='menu' sx={{ mr: 1 }} onClick={() => setMenuDrawerOpen(prev => !prev)}><Menu /></IconButton>
                         <Typography component='div' sx={{ ml:1, flexGrow: 1 }}>

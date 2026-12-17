@@ -23,7 +23,7 @@ import { SnackbarProvider } from 'notistack'
 import { BrowserRouter } from 'react-router-dom'
 import { installScopedStorage } from './tools/ScopedStorage'
 import { isDesktopRuntime } from './tools/runtime'
-import { acceptRemoteFront, isIsolatedWindow, isRemoteFront } from './tools/RemoteFront'
+import { acceptEmbeddedFront, isIsolatedWindow, isEmbeddedFront } from './tools/EmbeddedFront'
 // @ts-ignore
 import './index.css'
 
@@ -125,23 +125,23 @@ if (popoutId) {
 	root.render(<SnackbarProvider><PopoutApp /></SnackbarProvider>)
 }
 /*
-    This front against ANOTHER Kwirth, inside a 'remote' tab (plans/remote): which one, and with what credential, is
-    given by the window that holds it. There is no login. Only in an isolated iframe: see tools/RemoteFront.
+    This front embedded in another page, against ANOTHER Kwirth: which one, and with what credential, is given by the
+    window that holds it. There is no login. Only in an isolated iframe: see tools/EmbeddedFront.
 */
-else if (isRemoteFront()) {
+else if (isEmbeddedFront()) {
 	if (isIsolatedWindow() && window.parent !== window) {
-		const remote = await acceptRemoteFront()
-		localStorage.setItem('kwirth.mode', remote.connection.mode)
+		const embedded = await acceptEmbeddedFront()
+		localStorage.setItem('kwirth.mode', embedded.connection.mode)
 		root.render(
 			<BrowserRouter basename={rootPath}>
 				<SnackbarProvider>
-					<App backendUrl={remote.connection.backendUrl} isDesktop={false} auth='' authMethods={[]} remote={remote}/>
+					<App backendUrl={embedded.connection.backendUrl} isDesktop={false} auth='' authMethods={[]} embedded={embedded}/>
 				</SnackbarProvider>
 			</BrowserRouter>
 		)
 	}
 	else {
-		root.render(<p>This page only works inside a Remote tab of Kwirth.</p>)
+		root.render(<p>This page only works embedded in another page, which tells it the Kwirth to work against.</p>)
 	}
 }
 else {
