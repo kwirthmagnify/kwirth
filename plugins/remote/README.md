@@ -21,7 +21,7 @@ other Kwirth, manage its users or change its settings without leaving yours.
 ## Installing it
 
 From Kwirth: **☰ → Manage extensions → Plugins**, find **Remote** in the marketplace and install it. It needs
-Kwirth **0.6.150** or later on your side. Nothing has to be installed in the other one.
+Kwirth **0.6.152** or later on your side (Remote 0.1.0 and 0.1.1 need the pre-release cores that served `?remote=1`). Nothing has to be installed in the other one.
 
 Then choose a cluster in the resource selector, choose the channel **remote** and press **ADD**.
 

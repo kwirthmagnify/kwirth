@@ -2,7 +2,7 @@
 
 > **Type:** Plugin (channel)<br>
 > **Package:** `@kwirthmagnify/kwirth-plugin-remote`<br>
-> **Needs:** kwirth 0.6.150 or later on **your** side. Nothing on the other side.
+> **Needs:** kwirth 0.6.152 or later on **your** side (Remote 0.1.2 or later). Nothing on the other side.
 
 ## Overview
 
