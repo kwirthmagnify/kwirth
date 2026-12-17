@@ -1,9 +1,10 @@
 # PRD · Tags con espacio de nombres en las DCE
 
-> **Estado**: 🟡 implementado (2026-12-17): `common` 0.5.100 (`TNamespacedTag`, `TDceTag`, `isNamespacedTag`,
-> `dceTagsOf`, `IDceMeta.tags: TDceTag[]`, harness 85/85) y `DceManager` con `dceTagsOf`; falta publicar common,
-> `npm install` del back y la release del core. El e2e es el `80-lenses` de Excubitor (sube una DCE con
-> `excubitor:lens` y la ve en `listInstalled()`). · **Fecha**: 2026-12-17 · **Ámbito**: core (`common`, `back`)
+> **Estado**: ✅ **cerrado el 2026-12-17, en el core 0.6.154.** `kwirth-common@0.5.100` publicado (`TNamespacedTag`,
+> `TDceTag`, `isNamespacedTag`, `dceTagsOf`, `IDceMeta.tags: TDceTag[]`, harness 85/85) y `DceManager` con
+> `dceTagsOf`. El e2e es el `80-lenses` de Excubitor (sube una DCE con `excubitor:lens` y la ve en
+> `listInstalled()`). Con él salió el arreglo de `GET /core/dces`, que daba 500 con una DCE cuya instancia no se
+> puede serializar (`serializableStatus`). · **Ámbito**: core (`common`, `back`)
 >
 > Lo pide un plugin que quiere encontrar, entre las DCE instaladas, las que son *suyas* (M31 de Excubitor: una
 > lente de terceros se entrega como una DCE con un tag `excubitor:lens`). Decidido con el usuario el 2026-12-17:
