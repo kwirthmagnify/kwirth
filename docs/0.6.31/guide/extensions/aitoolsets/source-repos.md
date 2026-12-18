@@ -102,16 +102,16 @@ It takes:
 | `trace` | The text that holds the trace, as it was logged. Log lines around it are fine. Up to 64 KB. |
 | `repo` | The repository URL or `owner/name`. **Any** repository: the trace can come from Kubernetes, ECS, a VM running an application server — wherever. |
 | `ref` | Optional. The revision that was running. Left out, the default branch is read, and the answer says so (`refOrigin: defaultBranch`): that code may not be the code that failed. |
-| `language` | Optional. Today `java`; detected from the text when left out. |
+| `language` | Optional. `java`, `dotnet`, `python`, `node` or `go` (the last four since 0.5.0); detected from the text when left out. |
 
-And returns, for each error of the trace (the exception, its `Caused by:` chain and its `Suppressed:` ones):
+And returns, for each error of the trace (the exception, its causes —`Caused by:` in Java— and its suppressed ones):
 
 - each frame with a **state**, never a silence: `found` (with the path in the repo and **±10 numbered lines**
   around the line, the same `" 17 | "` prefix as `get_source_file`), `notInRepo` (a JDK or library frame),
   `ambiguous` (several files match — the candidates are listed), `noLocation` (`Native Method`,
   `Unknown Source`), `lineOutOfRange`, `unreadable`, or `unknown` when the repository tree was too big to see
   whole;
-- the **root cause first**: the deepest `Caused by:` is usually where the bug is;
+- the **root cause first**: the deepest cause (Java's last `Caused by:`) is usually where the bug is;
 - `truncated` when anything was capped: at most 20 errors and 10 files read per call.
 
 How a frame is matched: by its **package path plus file name** (`com/acme/billing/InvoiceCalculator.java`) as a
@@ -124,8 +124,8 @@ not in the repo rather than matched by name alone — otherwise a library's `Uti
 The tool **does not explain** the error. It hands the model the right lines of the right files at the right
 revision; reading meaning into them is the model's job, like with every other tool here.
 
-The trace parsing is a table of readers per language, so other runtimes (.NET, Python) are added as readers
-without changing how frames are matched.
+The trace parsing is a table of readers per language, so other runtimes are added as readers without changing
+how frames are matched.
 
 **Which Java traces it reads.** Checked with real traces printed by each of these (since 0.4.2):
 
@@ -138,6 +138,19 @@ without changing how frames are matched.
 
 Kotlin, Scala and Groovy print the JVM's format and are read the same way. An exception message of several
 lines is kept whole.
+
+**Which other traces it reads** (since 0.5.0). Checked with real traces printed by each runtime; the language is
+told from the format, and no trace of one is taken for another:
+
+| Language | Printed by | What it looks like | Read as | Matched by |
+|---|---|---|---|---|
+| .NET (C#) | `Exception.ToString()` (`Console.WriteLine(e)`, ILogger), .NET 6 and 8 | `at Ns.Class.Method(args) in /src/X.cs:line 12`; the inner exception as `--->` and `--- End of inner exception stack trace ---` | the exception and its inner exceptions, the innermost as the root cause; the extra inner exceptions of an `AggregateException` as suppressed | the build path and its suffixes. Without the `.pdb` there is no `in …:line`: those frames are `noLocation` |
+| Python | the interpreter's traceback, 3.8 to 3.13 | `Traceback (most recent call last):`, `File "/app/x.py", line 12, in f`; the cause printed **before**, joined by *The above exception was the direct cause…* or *During handling of the above exception…* | the chain turned around, so the root cause is the first traceback printed | the path and its suffixes; `site-packages` and the standard library are not in the repo |
+| Node.js | `console.log(error)` and `error.stack`, Node 18, 20 and 22 | `at fn (/app/src/x.js:12:5)`; the cause as `[cause]:` and `... 4 lines matching cause stack trace ...` | the error and its `cause` chain | the path and its suffixes; `node:` internals and `node_modules` are not in the repo. **No source maps**: bundled or minified JavaScript gives frames that are not found |
+| Go | an unrecovered `panic` and `debug.Stack()`, Go 1.21 and 1.23 | `goroutine 1 [running]:`, then each function with its `\t/src/x.go:12 +0x1d` line | the goroutine that failed (and any other one `running`), titled by the `panic:` message when there is one | the path and its suffixes; the runtime, the standard library, `/pkg/mod/` and `vendor/` are not in the repo |
+
+For these four, only the first line of a message of several lines is kept, and Python's *exception groups*
+(3.11+) are not read.
 
 > **Pass the trace as it was logged.** A chat box that turns line breaks into spaces, or a model that rewrites
 > the trace before calling the tool, loses frames — and a missing frame is code the answer will never quote.
