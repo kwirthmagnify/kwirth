@@ -117,13 +117,27 @@ And returns, for each error of the trace (the exception, its `Caused by:` chain 
 How a frame is matched: by its **package path plus file name** (`com/acme/billing/InvoiceCalculator.java`) as a
 suffix of a path in the repository. A file that does not sit under the directory of its package is reported as
 not in the repo rather than matched by name alone — otherwise a library's `Utils.java` would match any
-`Utils.java` of yours, and the code quoted would not be the code that failed.
+`Utils.java` of yours, and the code quoted would not be the code that failed. A class with **no package**
+(`Main.divide` in `Main.java`) is looked for only right in a source root — `src/main/java`, `src/test/java`,
+`src/main/kotlin`, `src/test/kotlin` or `src`, of the repository or of a module — never as any `Main.java`.
 
 The tool **does not explain** the error. It hands the model the right lines of the right files at the right
 revision; reading meaning into them is the model's job, like with every other tool here.
 
 The trace parsing is a table of readers per language, so other runtimes (.NET, Python) are added as readers
 without changing how frames are matched.
+
+**Which Java traces it reads.** Checked with real traces printed by each of these (since 0.4.2):
+
+| Printed by | What it looks like | Read as |
+|---|---|---|
+| The JVM's `printStackTrace` — HotSpot 8, 11, 17, 21 and OpenJ9 (IBM Semeru) | `Caused by:` at column 0, `Suppressed:` one tab in, `... 3 more`; from Java 9 on, `java.base/` and `app//` before the class | the whole chain |
+| Log4j2 (`%xEx`) | the same, with `~[app.jar:1.0]` after each frame | the whole chain |
+| Logback (`%ex`, Spring Boot's default) | `... 3 common frames omitted` instead of `... 3 more` | the whole chain (before 0.4.2 it stopped at the first one and lost the root cause) |
+| Logback (`%rEx`, root cause first) | the root cause on top, and each exception that wraps it below as `Wrapped by:` | the same chain as `%ex` (before 0.4.2: loose errors) |
+
+Kotlin, Scala and Groovy print the JVM's format and are read the same way. An exception message of several
+lines is kept whole.
 
 > **Pass the trace as it was logged.** A chat box that turns line breaks into spaces, or a model that rewrites
 > the trace before calling the tool, loses frames — and a missing frame is code the answer will never quote.
