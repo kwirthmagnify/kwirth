@@ -1613,15 +1613,19 @@ const processClientMessage = async (webSocket:WebSocket, message:string, ri:IRun
         }
 
         let accessKey = accessKeyDeserialize(instanceConfig.accessKey)
+        /*  A refusal names the key by the start of its id, never the key: the text travels to the requester and ends in
+            ITS log — a federation home logs it as an ERROR — and the id of an API key is the secret part of it (the rest,
+            type and resources, can be guessed). The same 8 characters the cluster-wide warning shows. */
+        const refusedKey = `${(accessKey.id ?? '').substring(0, 8)}...`
         if (accessKey.type.toLowerCase().startsWith('bearer:')) {
             if (!AuthorizationManagement.validBearerKey(ri.masterKey, accessKey)) {
-                sendChannelSignal(webSocket, ESignalMessageLevel.ERROR, `Invalid bearer access key: ${instanceConfig.accessKey}`, instanceConfig, ri.channels)
+                sendChannelSignal(webSocket, ESignalMessageLevel.ERROR, `Invalid bearer access key: ${refusedKey}`, instanceConfig, ri.channels)
                 return
             }       
         }
         else {
             if (!ri.apiKeyApi || !ri.apiKeyApi.apiKeys.some(apiKey => accessKeySerialize(apiKey.accessKey)===instanceConfig.accessKey)) {
-                sendChannelSignal(webSocket, ESignalMessageLevel.ERROR, `Invalid API key or no API key: ${instanceConfig.accessKey}`, instanceConfig, ri.channels)
+                sendChannelSignal(webSocket, ESignalMessageLevel.ERROR, `Invalid API key or no API key: ${refusedKey}`, instanceConfig, ri.channels)
                 return
             }
         }
