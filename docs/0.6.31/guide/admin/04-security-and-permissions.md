@@ -139,4 +139,142 @@ The browser hashes it with SHA-256 and sends that; kwirth stores a **bcrypt** ha
 
 This is also why there is no "show me this user's password" anywhere: there is nothing to show. If somebody loses theirs, you set a new one.
 
+## If the admin password is lost
+
+The same reasoning applies to `admin`: the password cannot be recovered, only **replaced**. When no other administrator can log in to do it from the user editor, you write a new hash straight into the users Secret, `kwirth-users`. The other users are not touched.
+
+The script below does it. It needs Node.js and the `bcryptjs` package, installed in the directory you run it from:
+
+```bash
+mkdir kwirth-reset && cd kwirth-reset
+npm install bcryptjs
+```
+
+Save this in that directory as `reset-admin-password.mjs` (it is also in the repository, as [`tools/reset-admin-password.mjs`](https://github.com/kwirthmagnify/kwirth/blob/master/tools/reset-admin-password.mjs)):
+
+```js
+#!/usr/bin/env node
+/*
+    Sets a new password for 'admin' in the users file of a kwirth that keeps its data on disk
+    (<store>/secrets/kwirth-users). The other users are left exactly as they are.
+
+    Two formats, told apart by the content:
+      - encrypted (the default store, the desktop app, ECS): base64(iv[12] | tag[16] | aes-256-gcm(JSON)),
+        key = sha256(master key), as back/src/tools/NodeSecrets.ts writes it. It needs the master key.
+      - plain JSON (Docker with the plain store), as back/src/tools/DockerSecrets.ts writes it.
+    The stored password is bcrypt(sha256(clear)), as the core writes it.
+
+    It needs bcryptjs, resolved from the CURRENT directory: run it where 'npm install bcryptjs' was run.
+
+    node reset-admin-password.mjs <kwirth-users file> <new password> [master key]
+
+    It writes <kwirth-users file>.new and verifies it; copy that over the original with kwirth stopped.
+*/
+import crypto from 'crypto'
+import fs from 'fs'
+import path from 'path'
+import { createRequire } from 'module'
+
+const [file, password, masterKey] = process.argv.slice(2)
+if (!file || !password) {
+    console.error('Usage: node reset-admin-password.mjs <kwirth-users file> <new password> [master key]')
+    process.exit(1)
+}
+
+let bcrypt
+try {
+    bcrypt = createRequire(path.join(process.cwd(), 'noop.js'))('bcryptjs')
+}
+catch {
+    console.error(`bcryptjs is not installed here: run 'npm install bcryptjs' in ${process.cwd()} first.`)
+    process.exit(1)
+}
+
+const raw = fs.readFileSync(file, 'utf-8').trim()
+const plain = raw.startsWith('{')
+if (!plain && !masterKey) {
+    console.error('The file is encrypted: pass the master key as the third argument.')
+    process.exit(1)
+}
+const key = plain ? undefined : crypto.createHash('sha256').update(masterKey).digest()
+
+const decrypt = (encoded) => {
+    const buf = Buffer.from(encoded.trim(), 'base64')
+    const decipher = crypto.createDecipheriv('aes-256-gcm', key, buf.subarray(0, 12))
+    decipher.setAuthTag(buf.subarray(12, 28))
+    return decipher.update(buf.subarray(28)) + decipher.final('utf-8')
+}
+
+const encrypt = (text) => {
+    const iv = crypto.randomBytes(12)
+    const cipher = crypto.createCipheriv('aes-256-gcm', key, iv)
+    const data = Buffer.concat([cipher.update(text, 'utf-8'), cipher.final()])
+    return Buffer.concat([iv, cipher.getAuthTag(), data]).toString('base64')
+}
+
+const load = (content) => JSON.parse(plain ? content : decrypt(content))
+const save = (users) => plain ? JSON.stringify(users) : encrypt(JSON.stringify(users))
+
+let users
+try {
+    users = load(raw)
+}
+catch (err) {
+    console.error(plain ? `The file is not valid JSON (${err.message}).` : `It cannot be decrypted with that master key (${err.message}).`)
+    process.exit(2)
+}
+
+console.log(`Users in the file: ${Object.keys(users).join(', ')}`)
+const sha = crypto.createHash('sha256').update(password).digest('hex')
+const admin = users.admin
+    ? JSON.parse(Buffer.from(users.admin, 'base64').toString('utf-8'))
+    : { id: 'admin', name: 'admin', resources: 'cluster,admin::::' }
+admin.password = bcrypt.hashSync(sha, 10)
+users.admin = Buffer.from(JSON.stringify(admin)).toString('base64')
+
+const target = `${file}.new`
+fs.writeFileSync(target, save(users))
+
+// read back what was written: it must load and verify the new password
+const check = JSON.parse(Buffer.from(load(fs.readFileSync(target, 'utf-8')).admin, 'base64').toString('utf-8'))
+if (!bcrypt.compareSync(sha, check.password)) {
+    console.error(`${target} was written but the new password does not verify against it: do not use it.`)
+    process.exit(3)
+}
+console.log(`Written ${target}: admin '${check.name}', resources '${check.resources}', new password verified.`)
+```
+
+It takes a copy of the users Secret, lists the users in it, sets the new password on `admin` and writes the result next to the original as `<file>.new`. Before finishing, it reads that file back and checks the new password against it. If there is no `admin` entry, it creates one with the `cluster` and `admin` scopes. Where the Secret lives depends on how kwirth stores its data (see [persistence](../../persistence.md)):
+
+### Kubernetes, with the data in the cluster
+
+The users are the `data` of the `kwirth-users` Secret in kwirth's namespace. That object is exactly what the script reads in its plain form, so take it out, change it and put it back:
+
+```bash
+kubectl get secret kwirth-users -n <kwirth-namespace> -o jsonpath='{.data}' > kwirth-users
+node reset-admin-password.mjs kwirth-users '<new password>'
+kubectl patch secret kwirth-users -n <kwirth-namespace> --type merge -p "{\"data\":$(cat kwirth-users.new)}"
+```
+
+kwirth reads the Secret on every login, so the new password works at once, with no restart.
+
+### On disk: Docker, the desktop app, ECS, or Kubernetes with `KWIRTH_STORE`
+
+The file is `<store>/secrets/kwirth-users`; on the desktop app the store is `~/.kwirth`. It is encrypted with the **master key**, so the script needs that key too. The plain store used with Docker writes it unencrypted, and the script recognises that by itself; pass no master key in that case.
+
+The master key is the one you set at deploy time (the `MASTERKEY` environment variable, Helm `masterkey` or `--masterkey`). If you never set one, kwirth generated it and keeps it in the clear in `<store>/configmaps/kwirth-master-key`, as `{"value":"…"}`. The key is the `value`.
+
+1. Stop kwirth, so that nothing writes the file while you change it.
+2. Copy `<store>/secrets/kwirth-users` to the directory where you installed the script, and keep another copy as a backup.
+3. Run the script:
+   ```bash
+   node reset-admin-password.mjs kwirth-users '<new password>' '<master key>'
+   ```
+   With a wrong master key it stops with *It cannot be decrypted with that master key* and writes nothing.
+4. Copy `kwirth-users.new` over `<store>/secrets/kwirth-users`, start kwirth and log in as `admin` with the new password.
+
+If something goes wrong, putting the backup back leaves everything as it was.
+
+> On a store on disk there is also a blunter way: delete `<store>/secrets/kwirth-users` and kwirth creates `admin` / `password` again on the next start, asking for a new password at the first login. **Every other user is lost with it**, so use it only when `admin` is the only user.
+
 Next: [API management →](05-api-management)
