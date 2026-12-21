@@ -117,6 +117,15 @@ export function openRemoteChannel(endpoint: IClusterEndpoint, config: IInstanceC
     let goneProbeMs = START_RETRY_MS   // backoff del sondeo mientras el canal no esté (ver `armStartWatchdog`)
 
     /*
+        The text of the last START the remote refused WITHOUT an instance (an invalid key, a denied scope…).
+        That refusal leaves the link unusable, so it is an ERROR — but the watchdog re-sends the START every
+        START_RETRY_MS, and an ERROR on each one buries the log. It is said as an ERROR when the reason
+        CHANGES and at trace while it repeats; an assigned instance clears it, so the next refusal is news.
+        Not cleared on a new socket: a key that is wrong stays wrong across reconnects.
+    */
+    let lastStartRefusal = ''
+
+    /*
         🔴 A remote channel that accepts the START and ends the instance AT ONCE — Agora refusing a key without
         'agora$user' (2026-11-30): START → instance → the resent message is refused with "not been found" →
         re-START → … several times a second, for ever, burying the log. Re-STARTing at once is right the FIRST
@@ -320,6 +329,7 @@ export function openRemoteChannel(endpoint: IClusterEndpoint, config: IInstanceC
                     clearStartAck()   // instance válido → deja de reintentar el START
                     channelGone = false   // vuelve a haber canal al otro lado
                     goneProbeMs = START_RETRY_MS   // y el sondeo vuelve a su cadencia normal
+                    lastStartRefusal = ''   // accepted: a later refusal is news again
                     if (superseded) {
                         stopRemoteInstance(superseded)
                         if (logInfo) logInfo(`[fedtrace] ↻ ${wsUrl} answered a re-sent START: keeping instance=${instanceId}, stopped the one it replaces (${superseded})`)
@@ -354,7 +364,15 @@ export function openRemoteChannel(endpoint: IClusterEndpoint, config: IInstanceC
                     }
                     armStartWatchdog(true)   // sondeo rechazado: la próxima pregunta, más tarde
                 }
-                else if (logInfo) logInfo(`[fedtrace] ⚠ START RESPONSE with NO instance from ${wsUrl} (text='${mAny.text ?? ''}') — remote will reject our commands`)
+                else {
+                    const refusal = String(mAny.text ?? '')
+                    const line = `[fedtrace] ⚠ START RESPONSE with NO instance from ${wsUrl} (text='${refusal}') — remote will reject our commands`
+                    if (refusal !== lastStartRefusal) {
+                        lastStartRefusal = refusal
+                        if (logError) logError(`${line} (retrying every ${START_RETRY_MS / 1000}s; repeats of this same refusal go to trace)`)
+                    }
+                    else if (logTrace) logTrace(line)
+                }
             }
             // The remote back end lost our instance (its channel restarted with the socket alive: the instance
             // only lives in the pod's memory) → it answers "not been found for command". We redo the handshake

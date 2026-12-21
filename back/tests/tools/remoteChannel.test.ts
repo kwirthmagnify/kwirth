@@ -399,6 +399,35 @@ test('the refusal is reported ONCE, not on every probe', { timeout: 10000 }, asy
     wss.close()
 })
 
+test('🔴 a START refused without an instance (invalid key) is an ERROR once per reason, then trace while it repeats', { timeout: 12000 }, async () => {
+    // A home whose key a member no longer has: the member answers every re-sent START with the same refusal.
+    // It leaves the link unusable, so it must be an ERROR — but not one every 3 s for ever. A DIFFERENT reason
+    // is news again.
+    const { wss, url } = await makeServer()
+    let starts = 0
+    wss.on('connection', (sock: WebSocket) => {
+        sock.on('message', (data: Buffer) => {
+            const m = JSON.parse(data.toString())
+            if (m.action !== EInstanceMessageAction.START) return
+            starts++
+            const text = starts <= 2 ? 'Invalid API key or no API key: K' : 'Invalid bearer access key: K'
+            sock.send(JSON.stringify({ action: EInstanceMessageAction.START, flow: EInstanceMessageFlow.RESPONSE, type: EInstanceMessageType.SIGNAL, channel: 'agora', instance: '', text }))
+        })
+    })
+    const errors: string[] = []
+    const traces: string[] = []
+    const handle = openRemoteChannel({ name: 'r', url, accessString: 'AK' }, baseConfig(), { onMessage: () => {}, onState: () => {} },
+        (m) => errors.push(String(m)), () => {}, (m) => traces.push(String(m)))
+    await delay(7000)   // three STARTs: two with the first reason, one with the second
+    const refusals = errors.filter(e => e.includes('START RESPONSE with NO instance'))
+    assert.ok(starts >= 3, `the watchdog keeps re-sending the START; there were ${starts}`)
+    assert.equal(refusals.length, 2, `one ERROR per distinct reason; there were ${refusals.length}`)
+    assert.ok(refusals[0].includes('Invalid API key') && refusals[1].includes('Invalid bearer'), 'each ERROR carries its reason')
+    assert.ok(traces.some(t => t.includes('START RESPONSE with NO instance') && t.includes('Invalid API key')), 'the repeat of the same reason goes to trace')
+    handle.close()
+    wss.close()
+})
+
 /*
     🔴 The remote restarted its channel with the socket still open, so the instance we hold is dead and
     every command sent with it is refused — `Instance '<id>' and flow request not found for command`.
