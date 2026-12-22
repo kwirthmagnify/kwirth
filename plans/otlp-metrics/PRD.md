@@ -1,6 +1,9 @@
 # Métricas OTLP en el canal Metrics — las métricas que las aplicaciones exportan, junto a las de cAdvisor
 
-> **Estado:** ✅ **decisiones D1–D12 y tipos de D10 validados el 2026-12-22**. Implementación: [PLAN.md](PLAN.md).
+> **Estado:** ✅ **decisiones D1–D12 y tipos de D10 validados el 2026-12-22**. **D3 reescrita y validada el mismo
+> día** (OTLP no es Kubernetes, como D15 de `otlp-logs`), y con ella D6, D8 y D10 ajustadas; `IMetricsExportInfo`
+> validado; `IOtlpMetricSource` y el campo `IMetricsAssets.source` (D10, para D13), validados también el 2026-12-22.
+> Implementación: [PLAN.md](PLAN.md).
 > Viene del backlog de `plans/completed/otlp-logs/PRD.md` (fase anunciada en `plans/completed/trace-viewer/PRD.md` §11).
 
 ## 1. Resumen ejecutivo
@@ -8,43 +11,51 @@
 El canal **metrics** dibuja hoy lo que mide Kubernetes: CPU, memoria, red y disco de cada contenedor, leídos de
 cAdvisor/kubelet por el provider `metrics`. Una aplicación instrumentada con OpenTelemetry puede además **exportar sus
 propias métricas por OTLP** al provider `otel` (`/v1/metrics`): peticiones por segundo, latencias, colas, conexiones,
-pedidos… Esta fase hace que el canal metrics **también pueda dibujarlas**, en los mismos charts y con las mismas
-vistas (namespace, controlador, pod, contenedor), agregadas a los objetos elegidos en el resource selector.
+pedidos… Esta fase hace que el canal metrics **también pueda dibujarlas**, en la misma pestaña que las de cAdvisor.
 
-**Criterio de éxito:** con una aplicación que exporta métricas OTLP y lleva sus atributos de Kubernetes, en el Setup de
-una pestaña metrics aparecen sus métricas; al elegir, por ejemplo, su contador de peticiones y su histograma de
-latencia, se ven en vivo las peticiones por segundo y la latencia media de cada pod, al lado de su CPU.
+Las métricas OTLP **no son de Kubernetes**: llegan de un pod, de un Node.js en una VM Linux o de cualquier sitio que
+exporte a este Kwirth. Se dibujan por **fuente** (el servicio que las emite y, si hay varias, cada instancia), no por
+los objetos del resource selector, que siguen siendo los de cAdvisor.
+
+**Criterio de éxito:** con una aplicación que exporta métricas OTLP —en el cluster o fuera de él—, en el Setup de una
+pestaña metrics aparecen sus métricas; al elegir, por ejemplo, su contador de peticiones y su histograma de latencia,
+se ven en vivo las peticiones por segundo y la latencia media de cada instancia del servicio, en la misma pestaña que
+la CPU de los pods elegidos.
 
 ## 2. El problema
 
 - Lo que una aplicación exporta por `/v1/metrics` no lo ve nadie: el provider lo recibe y lo tira.
 - cAdvisor sabe cuánto consume un contenedor, no **qué hace**: un pod al 80% de CPU puede estar sirviendo 2.000
   peticiones por segundo o atascado en una sola. Las métricas de la aplicación son las que lo dicen.
-- Ver las dos cosas juntas (consumo y trabajo) hoy obliga a montar Prometheus y Grafana.
+- Y cAdvisor no ve nada fuera del cluster: un servicio en una VM no tiene ninguna métrica en Kwirth.
+- Ver consumo y trabajo juntos hoy obliga a montar Prometheus y Grafana.
 
 ## 3. Personas
 
 - **SRE / desarrollador** que ya mira un namespace o un deployment en el canal metrics y tiene la aplicación
   instrumentada (Java agent, .NET, Python, Node, Go), que ya publica sus métricas HTTP, de runtime y de negocio.
+- **Quien tiene servicios fuera del cluster** (VMs, máquinas de un CPD) y quiere verlos en el mismo sitio.
 - **Quien ya usa Traces y los logs OTLP de Log**: la misma exportación, la tercera señal.
 
 ## 4. Objetivos y no-objetivos
 
 **Objetivos**
-- Ingerir en el canal metrics la señal `metrics` del provider `otel`, en vivo.
-- Asociar cada serie a su contenedor por los atributos de resource de Kubernetes (como Log, D3 de `otlp-logs`), y
-  agregarla con las vistas, *aggregate* y *merge* que ya tiene el canal.
+- Ingerir en el canal metrics la señal `metrics` del provider `otel`, en vivo, **venga de donde venga** (D3).
+- Dibujar cada métrica OTLP con una serie por fuente (servicio / instancia), con *aggregate*, *merge*, *stack* y los
+  tipos de chart que ya tiene el canal.
 - Que el usuario elija las métricas OTLP en el mismo Setup que las de cAdvisor, sabiendo cuáles son de cada origen.
+- Filtrar las fuentes OTLP de la pestaña por servicio y, cuando las traen, por sus atributos de Kubernetes (D13).
 - Convertir cada tipo de métrica OTLP en algo que se pueda dibujar: un valor, una tasa por segundo, una media.
 - Que **metrics siga igual sin el provider `otel`**: es opcional.
 
 **No-objetivos (esta fase)**
 - Histórico: nada se guarda; un chart empieza a llenarse cuando la pestaña arranca (como hoy con cAdvisor).
-- Métricas de aplicaciones de fuera del cluster o sin atributos de Kubernetes.
 - Separar una métrica por los atributos de sus puntos (una serie por `http.route` o por código de estado): en esta
   fase se suman (D6). Va al backlog.
 - Percentiles de los histogramas exponenciales y los `summary` (el provider no los entrega, ver §6).
 - Alertas sobre métricas OTLP (es cosa del plugin Alert).
+- Una pestaña **solo OTLP** sin elegir nada en el resource selector: el core rechaza un START sin recursos (backlog de
+  `otlp-logs`, mismo arreglo).
 
 ## 5. Conceptos
 
@@ -60,9 +71,13 @@ latencia, se ven en vivo las peticiones por segundo y la latencia media de cada 
   - **Histograma exponencial** y **summary**: variantes que el provider hoy no entrega completas (§6).
 - **Temporalidad:** una sum o un histograma llega **acumulado** (el total desde que arrancó la aplicación; lo normal en
   Java, .NET, Python y Node) o en **delta** (lo de este intervalo). Una tasa se calcula distinto en cada caso.
-- **Serie:** una métrica de un contenedor con un juego de atributos concreto. Un contenador con un histograma por
+- **Fuente:** quién emite una métrica, sacado del `resource`: su **servicio** (`service.name`) y su **instancia**
+  (`service.instance.id`; si no viene, `k8s.pod.name`; si no, `host.name`). Dos réplicas de un servicio son dos
+  fuentes; una VM es una fuente.
+- **Serie:** una métrica de una fuente con un juego de atributos de punto concreto. Una fuente con un histograma por
   ruta HTTP y código de estado tiene decenas de series de esa métrica.
-- **Asset:** como hoy en el canal: cada namespace, controlador, pod o contenedor que se dibuja como una serie del chart.
+- **Asset:** como hoy en el canal, cada namespace, controlador, pod o contenedor de cAdvisor que se dibuja como una
+  serie del chart. Una fuente OTLP viaja como un asset más, con solo sus métricas `otlp:` (D3).
 
 ## 6. Cómo encaja con lo que hay
 
@@ -74,12 +89,14 @@ latencia, se ven en vivo las peticiones por segundo y la latencia media de cada 
   `asDouble`). Esta fase **no cambia el provider** (D9).
 - **Canal `metrics`** (back): se suscribe al provider `metrics` al arrancar el canal (`startChannel`, no por pestaña),
   guarda las últimas 100 lecturas y, cada `interval` segundos de cada pestaña, calcula un valor por asset y métrica
-  (sumando los contenedores del asset) y lo manda. Se añade una segunda fuente, `otel`, con el mismo esquema.
+  (sumando los contenedores del asset) y lo manda en **un mensaje por ciclo**. Se añade una segunda fuente, `otel`.
 - **Canal `metrics`** (front): la lista de métricas del Setup **no es del plugin**: es `channelObject.metricsList`, que
   el front del core carga una vez por cluster del provider `metrics` (`MetricDefinition`: `metric`, `type`, `help`).
   Las métricas OTLP no están ahí ni pueden estar (cambian según lo que se exporte): el plugin tiene que servirlas él
-  (D4).
-- Patrón ya probado: Log (`otlp-logs`), con `optionalProviders`, el reparto por atributos `k8s.*` y el ⋮ con Settings.
+  (D4). La pestaña ya dibuja assets que llevan solo algunas métricas (la serie `Cluster`), que es lo que permite que
+  las fuentes OTLP viajen como assets.
+- Patrón ya probado: Log (`otlp-logs`), con `optionalProviders`, D15 (OTLP no es Kubernetes), los filtros de su barra y
+  el ⋮ con Settings.
 
 ## 7. Requisitos funcionales
 
@@ -87,38 +104,47 @@ latencia, se ven en vivo las peticiones por segundo y la latencia media de cada 
   funciona como hoy, sin error ni aviso.
 - **RF2.** El Setup lista las métricas OTLP recibidas, distinguibles de las de cAdvisor, con su tipo, unidad y
   descripción (D4, D5).
-- **RF3.** Una métrica OTLP elegida se dibuja como cualquier otra: un chart, una serie por asset, con *aggregate*,
+- **RF3.** Una métrica OTLP elegida se dibuja como cualquier otra: un chart, una serie por fuente, con *aggregate*,
   *merge*, *stack*, los tipos de chart y el ⋮ de cada chart.
-- **RF4.** El valor de cada asset suma los contenedores que lo forman y todas las series de cada contenedor (D6).
+- **RF4.** El valor de cada fuente suma todas las series de sus puntos (D6); con *aggregate*, una serie por servicio.
 - **RF5.** Cada tipo se convierte según D7: gauge y up-down counter, su valor; counter, tasa por segundo;
   histograma, media, tasa y percentil.
-- **RF6.** Una serie que deja de llegar deja de contar (D8); un contenedor que no exporta esa métrica vale 0, como
-  hoy con cAdvisor.
+- **RF6.** Una fuente que deja de exportar deja de dibujarse (D8).
 - **RF7.** Pausa, intervalo, modo snapshot/stream y profundidad funcionan igual con las métricas OTLP.
 - **RF8.** Un ⋮ con **Settings** muestra, de solo lectura, cómo exportar las métricas a este Kwirth (D11).
+- **RF9.** La barra de la pestaña filtra las fuentes OTLP por servicio, namespace y pod (D13).
 
-## 8. Decisiones (a validar)
+## 8. Decisiones
 
-- **D1. Vive en el plugin metrics**, no en uno nuevo: el valor está en ver consumo y trabajo en el mismo sitio, con
-  las mismas vistas. `otel` va en `requirements.optionalProviders`; `metrics` sigue siendo obligatorio.
+- **D1. Vive en el plugin metrics**, no en uno nuevo: el valor está en ver consumo y trabajo en el mismo sitio.
+  `otel` va en `requirements.optionalProviders`; `metrics` sigue siendo obligatorio.
 - **D2. Suscripción permanente, en `startChannel`.** El canal se suscribe a `otel` al arrancar, como ya hace con
   `metrics`, no por pestaña: el Setup necesita conocer las métricas **antes** de que exista ninguna pestaña, y un
   counter necesita dos puntos para dar una tasa. El back guarda en memoria, por serie, **los dos últimos puntos**
   (nada más), y el catálogo de métricas vistas. Coste: todo lo que se exporte pasa por el back aunque nadie lo mire.
-- **D3. Reparto por los atributos `k8s.*` del resource**, como en Log: `k8s.namespace.name` y `k8s.pod.name`
-  obligatorios, `k8s.container.name` si viene (sin él, la serie es del pod: cuenta en las vistas namespace,
-  controlador y pod, y en la vista contenedor va al primer contenedor del pod). Sin ellos, la métrica no se ve.
+- **D3. OTLP no es Kubernetes** (reescrita y validada el 2026-12-22; como D15 de `otlp-logs`). **Toda** métrica OTLP
+  que entrega el provider entra, venga de un pod, de una VM o de donde sea; ninguna se descarta por faltarle atributos
+  `k8s.*`, ni se valida contra los objetos seleccionados.
+  - La serie se identifica por **fuente** (servicio + instancia, §5) + nombre de la métrica + atributos del punto.
+    Sin `service.name`, el servicio es `unknown_service` (lo que ponen los SDK por defecto).
+  - Los `k8s.*` del resource, si vienen, son **etiquetas** de la fuente (namespace, pod, contenedor) para filtrar
+    (D13); no deciden si la métrica entra.
+  - Las métricas OTLP **no cuelgan de los objetos del selector** (una VM no está en él): cada fuente viaja en el
+    mensaje del ciclo como un asset más, con solo sus valores `otlp:`. Las de cAdvisor siguen como hoy, por objeto
+    seleccionado y con sus vistas.
 - **D4. Catálogo en el back del plugin**, servido por un endpoint del canal (`GET .../channel/metrics/otlpcatalog`,
   con access key): la lista de métricas OTLP vistas, con su tipo, unidad y descripción. El Setup lo pide al abrirse y
   lo junta con `metricsList`. Una métrica entra en el catálogo con su primer punto y sale cuando lleva **10 minutos**
-  sin llegar (D8).
+  sin llegar (D8). Como en Log, los filtros de objetos de la access key **no** recortan el catálogo ni las fuentes
+  (§9).
 - **D5. Nombres con prefijo `otlp:`** en `IMetricsInstanceConfig.metrics` (que no cambia: sigue siendo `string[]`):
   `otlp:<nombre>` para gauge, up-down counter y counter, y `otlp:<nombre>:avg`, `otlp:<nombre>:rate` y
   `otlp:<nombre>:p95` para un histograma. El prefijo evita choques con los nombres de cAdvisor y le dice al back de
   qué fuente leer. En el Setup se ven como `OTLP · http.server.request.duration (avg, s)`.
-- **D6. Los atributos de los puntos se suman.** Todas las series de una métrica en un contenedor dan un valor (las
-  peticiones de todas las rutas). Separar por un atributo es lo siguiente que se pedirá, pero multiplica las series
-  de un chart y su configuración: backlog.
+- **D6. Los atributos de los puntos se suman por fuente.** Todas las series de una métrica en una fuente dan un valor
+  (las peticiones de todas las rutas). Con *aggregate*, las fuentes de un mismo servicio se suman en una serie por
+  servicio. Separar por un atributo de punto es lo siguiente que se pedirá, pero multiplica las series de un chart y
+  su configuración: backlog.
 - **D7. Conversión por tipo:**
 
   | Tipo | Se dibuja | Acumulado | Delta |
@@ -135,9 +161,9 @@ latencia, se ven en vivo las peticiones por segundo y la latencia media de cada 
   Las tasas se calculan con los **tiempos de los puntos**, no con el intervalo de la pestaña: un exportador que manda
   cada 60 s y una pestaña que pinta cada 15 s dan la misma tasa, que cambia cada 60 s.
 - **D8. Caducidad.** Una serie sin puntos nuevos en **2 × su intervalo de exportación** (medido entre sus dos
-  últimos puntos; 5 minutos si solo hay uno) deja de sumar: un pod que se fue no se queda congelado en el chart. A
-  los **10 minutos** se borra de memoria. Tope de **20.000 series** en memoria: pasado, las nuevas se ignoran y se
-  avisa una vez en el log del back.
+  últimos puntos; 5 minutos si solo hay uno) deja de sumar, y una fuente sin series vivas deja de enviarse: una
+  instancia que se fue no se queda congelada en el chart. A los **10 minutos** se borra de memoria. Tope de **20.000
+  series** en memoria: pasado, las nuevas se ignoran y se avisa una vez en el log del back.
 - **D9. El provider no cambia.** Los huecos del histograma exponencial y del `summary` se apuntan al backlog del
   provider; esta fase ofrece lo que llega completo.
 - **D10. Tipos** (en `plugins/metrics/src/common/MetricsTypes.ts`):
@@ -157,51 +183,75 @@ latencia, se ven en vivo las peticiones por segundo y la latencia media de cada 
       unit?: string
       description?: string
   }
+
+  // What the Settings dialog needs (D11), sent in a START response when the instance is created
+  export interface IMetricsExportInfo {
+      inClusterEndpoint?: string // this Kwirth's address inside its cluster; absent when it does not run as a pod
+  }
+
+  // Who emits an OTLP asset (D3, D13): the tab's filters read it
+  export interface IOtlpMetricSource {
+      service: string            // service.name; 'unknown_service' when absent
+      instance?: string          // service.instance.id, else k8s.pod.name, else host.name
+      namespace?: string         // k8s.namespace.name, when the resource carries it
+      pod?: string               // k8s.pod.name
+      container?: string         // k8s.container.name
+  }
   ```
+  Y un campo nuevo, opcional, en el que ya existe: `IMetricsAssets.source?: IOtlpMetricSource` (validado): presente
+  solo en los assets que son fuentes OTLP. El `assetName` de una fuente es
+  `<servicio>` o `<servicio> · <instancia>` (solo `<servicio>` con *aggregate*).
   El endpoint de D4 devuelve `IOtlpMetricInfo[]`. Para el front, cada nombre de D5 se convierte en un
-  `MetricDefinition` de los que ya usa el chart (`metric`, `type`, `help` con la descripción y la unidad): no hace
-  falta otro tipo.
+  `MetricDefinition` de los que ya usa el chart (`metric`, `type`, `help` con la descripción y la unidad).
 - **D11. ⋮ con Settings y pantalla completa, como Traces y Log**, con las variables de exportación
-  (`OTEL_METRIC_EXPORT_INTERVAL` incluida, D12) y la dirección dentro del cluster calculada en el back. El cálculo
-  (`exportEndpoint`/`exportInfo`) ya está copiado en Traces y Log: con un tercer consumidor **se mueve a
-  `kwirth-common-back` y `kwirth-common-front`**, y Log y Traces pasan a usarlo en su próxima versión (patch).
-  Alternativa: una tercera copia. Recomendado: moverlo.
+  (`OTEL_METRIC_EXPORT_INTERVAL` incluida, D12; **sin** `OTEL_RESOURCE_ATTRIBUTES`, como Log desde 0.3.2) y la dirección
+  dentro del cluster calculada en el back (`IMetricsExportInfo`). El cálculo (`exportEndpoint`/`exportInfo`) ya está
+  copiado en Traces y Log: con un tercer consumidor **se mueve a `kwirth-common-back` y `kwirth-common-front`**, y Log y
+  Traces pasan a usarlo en su próxima versión (patch).
 - **D12. Intervalo de exportación.** Los SDK exportan cada **60 s** por defecto: con eso un chart que pinta cada 15 s
   repite el valor cuatro veces. La guía y Settings recomiendan `OTEL_METRIC_EXPORT_INTERVAL=15000` (lo que pinta
   por defecto el canal).
+- **D13. Filtros de las fuentes OTLP** en la barra de la pestaña, como en Log: **Service**, **Namespace** y **Pod**
+  (multi-select que guarda los valores desmarcados, así que una fuente nueva sale marcada). Namespace y Pod listan solo
+  lo que las fuentes traen en sus `k8s.*`; una fuente sin ellos es *(none)*. Solo filtran las fuentes OTLP: los assets
+  de cAdvisor no se tocan (los eligen el selector y sus vistas). Estado local de la pestaña, no se guarda.
 
 ## 9. Lo que hay que decir en voz alta
 
-- **Sin atributos de Kubernetes no se ve nada**, como en Log: el mismo bloque `env` con la downward API.
+- **Autorización.** Como en Log (D15 de `otlp-logs`): los filtros de objetos de la access key no limitan las métricas
+  OTLP. Quien puede arrancar una pestaña metrics ve las métricas de todo lo que exporte a este Kwirth. La guía de admin
+  lo dice.
 - **Cardinalidad.** Una aplicación con un histograma por ruta, método y código de estado exporta cientos de series.
   Todas pasan por el back (D2) aunque se sumen (D6). El tope de D8 protege la memoria, no la CPU.
+- **Muchas fuentes, muchos charts.** Sin *merge*, cada fuente tiene su fila de charts; un servicio con 20 réplicas son
+  20 filas. *merge*, *aggregate* (una serie por servicio) y el filtro de Service lo resuelven.
 - **Los charts de OTLP van a saltos** si el exportador manda menos a menudo que lo que pinta la pestaña (D12).
 - **La primera tasa tarda dos exportaciones** en salir (hacen falta dos puntos), salvo que el back ya los tuviera
   porque la suscripción es permanente (D2): en la práctica sale al momento si la aplicación ya llevaba un rato
   exportando.
-- **Sumar no siempre tiene sentido.** Sumar un gauge de temperatura de tres pods da un número sin significado; para
-  colas, conexiones o memoria sí lo tiene. Es lo que ya hace el canal con cAdvisor (suma por asset), y *merge* sigue
-  dejando ver cada pod por separado.
+- **Sumar no siempre tiene sentido.** Sumar un gauge de temperatura de varias rutas o instancias da un número sin
+  significado; para colas, conexiones o memoria sí lo tiene. *merge* sigue dejando ver cada fuente por separado.
 - **Unidades:** no se convierten. Una latencia en segundos se dibuja en segundos (0,035), no en milisegundos.
+- **Hay que elegir algo en el selector** para arrancar la pestaña, aunque solo se quieran métricas OTLP (§4).
 
 ## 10. Criterios de aceptación
 
 1. Sin provider `otel`, el canal metrics se comporta exactamente como hoy (e2e existente en verde).
-2. Con una aplicación que exporta métricas OTLP con atributos k8s, el Setup lista sus métricas, marcadas como OTLP,
-   con tipo y unidad.
+2. Con una aplicación que exporta métricas OTLP, el Setup lista sus métricas, marcadas como OTLP, con tipo y unidad.
 3. Un gauge se dibuja con su valor; un counter acumulado, con su tasa por segundo (correcta también tras un reinicio
    de la aplicación); un histograma, con su media, su tasa y su p95.
-4. Las vistas namespace, controlador, pod y contenedor, *aggregate* y *merge* reparten y suman bien las series OTLP.
-5. Una serie de otro pod, o sin atributos k8s, no aparece; una que deja de llegar deja de sumar (D8).
-6. Métricas de cAdvisor y OTLP conviven en la misma pestaña.
+4. Una métrica **sin atributos de Kubernetes** (una VM) se ve, como fuente de su servicio; dos instancias de un servicio
+   son dos series, y con *aggregate* una.
+5. Una fuente que deja de exportar deja de dibujarse (D8).
+6. Métricas de cAdvisor y OTLP conviven en la misma pestaña, y los filtros de D13 solo tocan las OTLP.
 7. ⋮ → Settings muestra las variables de exportación con la dirección dentro del cluster.
 
 ## 11. Abierto
 
-- Validar D1–D12, en especial los tipos de **D10**, el prefijo de **D5**, la suscripción permanente de **D2** y si se
-  mueve el cálculo del endpoint a los commons (**D11**).
+Nada: D1–D13 y los tipos de D10 validados el 2026-12-22.
 
 **Backlog (fuera de esta fase):**
 - Separar una métrica por un atributo de sus puntos (una serie por ruta o por código).
 - Percentiles configurables (p50/p99) y unidades convertidas (s → ms, By → MB).
 - Provider `otel`: buckets del histograma exponencial y `count`/`sum`/cuantiles del `summary`.
+- Pestaña solo OTLP sin recursos en el selector (pide al core, como en `otlp-logs`).
