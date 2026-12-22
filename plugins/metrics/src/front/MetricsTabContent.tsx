@@ -1,8 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { IMetricsData, EMetricsEventSeverity } from './MetricsData'
-import { Alert, Box, Button, Snackbar, Stack, Typography } from '@mui/material'
-import { BarChart } from '@mui/icons-material'
-import { ChannelNotStarted, IContentProps } from '@kwirthmagnify/kwirth-common-front'
+import { Alert, Box, Button, Drawer, IconButton, ListItemIcon, ListItemText, Menu, MenuItem, MenuList, Snackbar, Stack, Typography } from '@mui/material'
+import { BarChart, Menu as MenuIcon, MoreVert, Settings } from '@mui/icons-material'
+import { ChannelAppBar, ChannelNotStarted, IContentProps } from '@kwirthmagnify/kwirth-common-front'
+import { MetricsSettingsDialog } from './MetricsSettingsDialog'
+import { version as VERSION } from '../../package.json'
 import type { MetricDefinition } from '@kwirthmagnify/kwirth-common-front'
 import { IMetricsConfig, IMetricViewConfig, METRICSCOLOURS, MetricsConfig } from './MetricsConfig'
 import { IMetricsAssets, IMetricsInstanceConfig } from '../common/MetricsTypes'
@@ -25,6 +27,8 @@ const MetricsTabContent: React.FC<IContentProps> = (props:IContentProps) => {
     const [hiddenServices, setHiddenServices] = useState<string[]>([])
     const [hiddenNamespaces, setHiddenNamespaces] = useState<string[]>([])
     const [hiddenPods, setHiddenPods] = useState<string[]>([])
+    const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null)
+    const [settingsOpen, setSettingsOpen] = useState(false)
 
     // cAdvisor's from the core's list; an OTLP one from the catalog, or from its name if it has left it (D8)
     const definitionOf = (metric: string): MetricDefinition | undefined =>
@@ -224,12 +228,30 @@ const MetricsTabContent: React.FC<IContentProps> = (props:IContentProps) => {
     */
     if (!metricsData?.started) {
         return (
+            <>
+            <ChannelAppBar channelObject={props.channelObject} icon={<BarChart />} name='Metrics' />
             <Stack ref={metricsBoxRef} sx={{ alignItems: 'center', justifyContent: 'center', flex: 1, width: '100%', minHeight: `calc(100vh - ${metricsBoxTop}px - 8px)`, px: 4 }}>
                 <ChannelNotStarted icon={<BarChart color='primary' />} name='Metrics'
                     hint='Metrics not started. Start the channel to chart the metrics of the objects you selected.' channelObject={props.channelObject} />
             </Stack>
+            </>
         )
     }
+
+    // ── Menu: the ⋮ in a tab; in full screen the hamburger on the common bar and a drawer, the versions at its foot ──
+    const fullscreen = props.channelObject.isFullscreen === true
+    const closeMenu = () => setMenuAnchor(null)
+    const menuItems = (
+        <MenuItem onClick={() => { closeMenu(); setSettingsOpen(true) }} data-testid='metrics-menu-settings'>
+            <ListItemIcon><Settings fontSize='small' /></ListItemIcon>
+            <ListItemText>Settings</ListItemText>
+        </MenuItem>
+    )
+    const menuButton = (
+        <IconButton size='small' sx={fullscreen ? undefined : { ml: 1 }} onClick={e => setMenuAnchor(menuAnchor ? null : e.currentTarget)} data-testid='metrics-menu'>
+            {fullscreen ? <MenuIcon fontSize='small' /> : <MoreVert fontSize='small' />}
+        </IconButton>
+    )
 
     /*
         The OTLP sources' filters (D13), only in a tab that draws OTLP metrics, and disabled until a source arrives.
@@ -239,21 +261,42 @@ const MetricsTabContent: React.FC<IContentProps> = (props:IContentProps) => {
     const allAssets: IMetricsAssets[] = metricsData.assetMetricsValues.flatMap(amv => amv.assets)
     const services = sourceValuesOf(allAssets, 'service')
     const noneLabel = (v: string) => v === NO_VALUE ? '(none)' : v
-    const sourceFilters = otlpWanted &&
-        <Stack direction='row' sx={{ alignItems: 'center', justifyContent: 'flex-end', mx: 2, mt: 1, flexShrink: 0 }}>
+    const sourceFilters = otlpWanted && <>
             <HiddenValuesSelect label='Service' plural='services' values={services} hidden={hiddenServices} setHidden={setHiddenServices}
                 disabled={services.length === 0} width={130} empty='No OpenTelemetry metrics yet' />
             <HiddenValuesSelect label='Namespace' plural='namespaces' values={sourceValuesOf(allAssets, 'namespace')} hidden={hiddenNamespaces} setHidden={setHiddenNamespaces}
                 disabled={services.length === 0} width={130} labelOf={noneLabel} empty='No OpenTelemetry metrics yet' />
             <HiddenValuesSelect label='Pod' plural='pods' values={sourceValuesOf(allAssets, 'pod')} hidden={hiddenPods} setHidden={setHiddenPods}
                 disabled={services.length === 0} width={130} labelOf={noneLabel} empty='No OpenTelemetry metrics yet' />
-        </Stack>
+        </>
 
     return (
-        <Box ref={metricsBoxRef} sx={{ display:'flex', flexDirection:'column', overflowY:'auto', overflowX:'hidden', width:'100%', flexGrow:1, height: `calc(100vh - ${metricsBoxTop}px)`}} data-refresh={refreshTabContent}>
-            {sourceFilters}
-            {formatMetrics()}
-        </Box>
+        <>
+            {/* In full screen the core hides its tab bar: the common bar says what this is and where, with the hamburger (nothing otherwise). */}
+            <ChannelAppBar channelObject={props.channelObject} icon={<BarChart />} name='Metrics' menu={menuButton} />
+            {fullscreen
+                ? (
+                    <Drawer anchor='left' open={Boolean(menuAnchor)} onClose={closeMenu} sx={{ '& .MuiDrawer-paper': { mt: '64px', height: 'calc(100% - 64px)', width: 260 } }} data-testid='metrics-drawer'>
+                        <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+                            <MenuList sx={{ flex: 1 }}>{menuItems}</MenuList>
+                            <Typography variant='caption' sx={{ px: 1, pb: 0.5, color: 'text.disabled', fontSize: 10, fontWeight: 100 }} data-testid='metrics-drawer-versions'>
+                                {`Metrics v${VERSION}`}{props.channelObject.kwirthVersion ? ` · Kwirth v${props.channelObject.kwirthVersion}` : ''}
+                            </Typography>
+                        </Box>
+                    </Drawer>
+                )
+                : <Menu anchorEl={menuAnchor} open={Boolean(menuAnchor)} onClose={closeMenu}>{menuItems}</Menu>}
+            {settingsOpen && <MetricsSettingsDialog exportInfo={metricsData.exportInfo} clusterUrl={props.channelObject.clusterUrl} onClose={() => setSettingsOpen(false)} />}
+            {/* the bar: the OTLP sources' filters (only when the tab draws OTLP metrics) and, in a tab, the ⋮ right of everything */}
+            {(otlpWanted || !fullscreen) &&
+                <Stack direction='row' sx={{ alignItems: 'center', justifyContent: 'flex-end', mx: 2, mt: 1, flexShrink: 0 }}>
+                    {sourceFilters}
+                    {fullscreen ? null : menuButton}
+                </Stack>}
+            <Box ref={metricsBoxRef} sx={{ display:'flex', flexDirection:'column', overflowY:'auto', overflowX:'hidden', width:'100%', flexGrow:1, height: `calc(100vh - ${metricsBoxTop}px)`}} data-refresh={refreshTabContent}>
+                {formatMetrics()}
+            </Box>
+        </>
     )
 
 }

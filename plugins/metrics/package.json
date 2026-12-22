@@ -4,7 +4,7 @@
     "displayName": "Metrics",
     "extensionType": "plugin",
     "publisher": "@kwirthmagnify",
-    "version": "0.1.4",
+    "version": "0.2.0",
     "tags": ["observability", "metrics", "kubernetes"],
     "description": "Metrics channel plugin for Kwirth - real-time CPU, memory, network and disk charts",
     "icon": "BarChart",

@@ -10,9 +10,30 @@ const kwirthGlobalsPlugin = {
             'react': 'window.__kwirth__.React',
             '@mui/material': 'window.__kwirth__.MUI.material',
             '@mui/icons-material': 'window.__kwirth__.MUI.icons',
+            // the curated icon list: the same object as above, which the core publishes once
+            '@kwirthmagnify/kwirth-common-front/icons': 'window.__kwirth__.MUI.icons',
             '@kwirthmagnify/kwirth-common': 'window.__kwirth__.kwirthCommon',
             '@kwirthmagnify/kwirth-common-front': 'window.__kwirth__.kwirthCommonFront',
+            /*
+                🔴 Everything the core publishes on window.__kwirth__ goes HERE, used or not: a
+                package that is NOT on this map gets BUNDLED. llm-router (then vllm) shipped a 1 MB front.js without
+                noticing, because importing recharts dragged in d3 and 382 lodash modules; with it
+                mapped, the same bundle is 59 KB. If you use another library from the runtime barrel
+                (codemirror, the file manager…), add it here too.
+            */
             'recharts': 'window.__kwirth__.recharts',
+            'react-dom': 'window.__kwirth__.ReactDOM',
+            '@kwirthmagnify/kwirth-common-ai/front': 'window.__kwirth__.kwirthCommonAiFront',
+            '@codemirror/view': 'window.__kwirth__.codeMirrorView',
+            '@codemirror/state': 'window.__kwirth__.codeMirrorState',
+            '@codemirror/commands': 'window.__kwirth__.codeMirrorCommands',
+            '@codemirror/search': 'window.__kwirth__.codeMirrorSearch',
+            '@codemirror/language': 'window.__kwirth__.codeMirrorLanguage',
+            '@codemirror/lang-yaml': 'window.__kwirth__.codeMirrorLangYaml',
+            '@codemirror/theme-one-dark': 'window.__kwirth__.codeMirrorThemeOneDark',
+            '@uiw/react-codemirror': 'window.__kwirth__.uiwReactCodeMirror',
+            '@jfvilas/react-file-manager': 'window.__kwirth__.jfvilasReactFileManager',
+            'js-sha256': 'window.__kwirth__.jsSha256',
         }
         for (const pkg of Object.keys(globals)) {
             build.onResolve({ filter: new RegExp(`^${pkg.replace(/[.*+?^${}()|[\\]\\]/g, '\\$&')}$`) }, () => ({ path: pkg, namespace: 'kwirth-globals' }))
@@ -92,7 +113,7 @@ console.log('Built dist/back.js')
 const meta = JSON.parse(fs.readFileSync('package.json', 'utf-8'))
 const distMeta = {
     id: meta.id,
-    name: `@kwirthmagnify/kwirth-plugin-${meta.id}`,
+    name: `${meta.publisher}/kwirth-plugin-${meta.id}`,
     displayName: meta.displayName,
     extensionType: 'plugin',
     version: meta.version,
@@ -104,12 +125,10 @@ const distMeta = {
     tags: meta.tags ?? [],
 }
 fs.writeFileSync(path.join('dist', 'package.json'), JSON.stringify(distMeta, null, 2))
-console.log('Wrote dist/package.json')
-
-// The package page on npm is this README: publishing without it leaves a page that says nothing.
+// npm shows the README of the tarball: without it nobody knows what the package is, nor that it is Kwirth's
 fs.copyFileSync('README.md', path.join('dist', 'README.md'))
-console.log('Copied README.md to dist/')
+console.log('Wrote dist/package.json and copied README.md to dist/')
 
-const npmName = `@kwirthmagnify/kwirth-plugin-${meta.id}`
+const npmName = `${meta.publisher}/kwirth-plugin-${meta.id}`
 console.log("Done. Run 'npm publish --access=public' on your 'dist' folder in order to publish your package to npmjs.")
 console.log(`Package will be accessible (and installable on Kwirth) via this URL: https://registry.npmjs.org/${npmName}/-/kwirth-plugin-${meta.id}-${meta.version}.tgz`)
