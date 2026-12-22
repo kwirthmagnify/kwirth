@@ -95,6 +95,27 @@ write('package.json', `{
 }
 `)
 
+// ─── README.md ─────────────────────────────────────────────────────────────────
+
+// The build copies it into dist, so it is what npm shows: what the theme is and the link to Kwirth.
+write('README.md', `# ${displayName}: a theme for Kwirth
+
+${description}.
+
+- Kwirth: https://kwirthmagnify.dev${website ? `\n- Website: ${website}` : ''}
+
+Install it from Kwirth's marketplace and pick it in the user settings.
+
+## Building
+
+\`\`\`
+npm install
+npm run build      # typecheck + bundle into dist/
+cd dist
+npm publish --access=public
+\`\`\`
+`)
+
 // ─── tsconfig.json ─────────────────────────────────────────────────────────────
 
 write('tsconfig.json', `{
@@ -160,7 +181,10 @@ const distMeta = {
     tags: meta.tags ?? [],
 }
 fs.writeFileSync(path.join('dist', 'package.json'), JSON.stringify(distMeta, null, 2))
-console.log('Wrote dist/package.json')
+// npm shows the README of the tarball: without it nobody knows what the package is, nor that it is for Kwirth
+if (fs.existsSync('README.md')) fs.copyFileSync('README.md', path.join('dist', 'README.md'))
+else console.warn('WARNING: no README.md — the published package would have none')
+console.log('Wrote dist/package.json and README.md')
 
 
 console.log(\`Done. Run 'npm publish --access=public' on your 'dist' folder to publish to npmjs.\`)

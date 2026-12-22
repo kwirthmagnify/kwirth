@@ -91,15 +91,36 @@ write('package.json', `{
         "watch": "node watch.mjs"
     },
     "devDependencies": {
-        "@kwirthmagnify/kwirth-common-front": "^0.5.16",
-        "@mui/icons-material": "7.1.2",
-        "@mui/material": "7.1.2",
+        "@kwirthmagnify/kwirth-common-front": "^0.5.102",
+        "@mui/icons-material": "9.5.0",
+        "@mui/material": "9.5.0",
         "@types/react": "^18.3.0",
         "esbuild": "^0.27.2",
         "react": "^18.3.0",
         "typescript": "^5.4.0"
     }
 }
+`)
+
+// ─── README.md ─────────────────────────────────────────────────────────────────
+
+// The build copies it into dist, so it is what npm shows: what the homepage is and the link to Kwirth.
+write('README.md', `# ${displayName}: a homepage for Kwirth
+
+${description}.
+
+- Kwirth: https://kwirthmagnify.dev${website ? `\n- Website: ${website}` : ''}
+
+Install it from Kwirth's marketplace and pick it as the homepage in the user settings.
+
+## Building
+
+\`\`\`
+npm install
+npm run build      # typecheck + bundle into dist/
+cd dist
+npm publish --access=public
+\`\`\`
 `)
 
 // ─── tsconfig.json ─────────────────────────────────────────────────────────────
@@ -195,7 +216,10 @@ const distMeta = {
     tags: meta.tags ?? [],
 }
 fs.writeFileSync(path.join('dist', 'package.json'), JSON.stringify(distMeta, null, 2))
-console.log('Wrote dist/package.json')
+// npm shows the README of the tarball: without it nobody knows what the package is, nor that it is for Kwirth
+if (fs.existsSync('README.md')) fs.copyFileSync('README.md', path.join('dist', 'README.md'))
+else console.warn('WARNING: no README.md — the published package would have none')
+console.log('Wrote dist/package.json and README.md')
 
 console.log(\`Done. Run 'npm publish --access=public' on your 'dist' folder to publish to npmjs.\`)
 console.log(\`Package URL: https://registry.npmjs.org/\${meta.name}/-/\${meta.name.split('/').pop()}-\${meta.version}.tgz\`)

@@ -118,8 +118,8 @@ write('package.json', `{
         "test": "node tests/run.mjs"
     },
     "dependencies": {
-        "@kwirthmagnify/kwirth-common": "^0.5.59"${hasBack ? `,
-        "@kwirthmagnify/kwirth-common-back": "^0.5.56"` : ''}
+        "@kwirthmagnify/kwirth-common": "^0.5.100"${hasBack ? `,
+        "@kwirthmagnify/kwirth-common-back": "^0.6.22"` : ''}
     },
     "devDependencies": {
         "@types/node": "^20.12.13",

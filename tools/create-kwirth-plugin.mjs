@@ -23,7 +23,7 @@ prompt and takes the remaining values from the flags (or their defaults).
   --name <text>           
   --publisher <@scope>    
   --description <text>    
-  --icon <MUI name>
+  --icon <name>             An icon of the curated list (common-front/src/kwirthicons.ts), default Hub
   --website <url>
   --tags <a,b,...>          what it is for, from the catalogue (required with --id)
   --dce <[@scope/]id[:version],…>
@@ -56,7 +56,7 @@ const name        = flag('name') ?? await ask('Display name', id.split('-').map(
 requirePublisher(flag('publisher'), interactive)
 const publisher   = flag('publisher') ?? await ask('Publisher name (e.g. @my-scope)', '@my-scope')
 const description = flag('description') ?? await ask('Description', `${name} channel plugin for Kwirth`)
-const icon        = flag('icon') ?? await ask('MUI icon name', 'Extension')
+const icon        = flag('icon') ?? await ask('Icon name (from the curated list, common-front/src/kwirthicons.ts)', 'Hub')
 const website     = flag('website') ?? await ask('Website URL (optional)', '')
 const tags        = await askTags(flag('tags'), interactive, ask)
 /*
@@ -132,7 +132,7 @@ write('package.json', `{
     "displayName": "${name}",
     "extensionType": "plugin",
     "publisher": "${publisher}",
-    "version": "1.0.0",
+    "version": "0.1.0",
     "tags": ${JSON.stringify(tags)},
     "description": "${description}",
     "icon": "${icon}",${websiteLine}
@@ -144,13 +144,13 @@ write('package.json', `{
         "watch": "node watch.mjs"
     },
     "dependencies": {
-${dceDeps}        "@kwirthmagnify/kwirth-common": "^0.5.62",
-        "@kwirthmagnify/kwirth-common-back": "^0.6.0",
-        "@kwirthmagnify/kwirth-common-front": "^0.5.72"
+${dceDeps}        "@kwirthmagnify/kwirth-common": "^0.5.100",
+        "@kwirthmagnify/kwirth-common-back": "^0.6.22",
+        "@kwirthmagnify/kwirth-common-front": "^0.5.102"
     },
     "devDependencies": {
-        "@mui/icons-material": "7.1.2",
-        "@mui/material": "7.1.2",
+        "@mui/icons-material": "9.5.0",
+        "@mui/material": "9.5.0",
         "@types/express": "^4.17.21",
         "@types/node": "^20.12.13",
         "@types/react": "^18.3.0",
@@ -160,6 +160,35 @@ ${dceDeps}        "@kwirthmagnify/kwirth-common": "^0.5.62",
         "typescript": "^5.4.0"
     }
 }
+`)
+
+// ─── README.md ─────────────────────────────────────────────────────────────
+
+// The build copies it into dist, so it is what npm shows: what the plugin is, what it needs, and the link to Kwirth.
+const websiteReadme = website ? `\n- Website: ${website}` : ''
+write('README.md', `# ${name}: a channel plugin for Kwirth
+
+${description}.
+
+- Kwirth: https://kwirthmagnify.dev${websiteReadme}
+
+## What it does
+
+(Describe what the channel shows and what the user can do with it.)
+
+## Requirements
+
+- Kwirth, with this plugin installed from the marketplace.
+- (The scopes the user's access key needs, and the providers or DCEs it requires, if any.)
+
+## Building
+
+\`\`\`
+npm install
+npm run build      # typecheck + bundle into dist/
+cd dist
+npm publish --access=public
+\`\`\`
 `)
 
 // ─── tsconfig.json ─────────────────────────────────────────────────────────
@@ -233,6 +262,9 @@ const kwirthGlobalsPlugin = {
             'react': 'window.__kwirth__.React',
             '@mui/material': 'window.__kwirth__.MUI.material',
             '@mui/icons-material': 'window.__kwirth__.MUI.icons',
+            // the curated icon list: the same object as above, which the core publishes once. Without it
+            // esbuild bundles kwirthicons.js and, through it, MUI and emotion: the build breaks
+            '@kwirthmagnify/kwirth-common-front/icons': 'window.__kwirth__.MUI.icons',
             '@kwirthmagnify/kwirth-common': 'window.__kwirth__.kwirthCommon',
             '@kwirthmagnify/kwirth-common-front': 'window.__kwirth__.kwirthCommonFront',
             /*
@@ -346,7 +378,9 @@ const distMeta = {
     tags: meta.tags ?? [],
 }
 fs.writeFileSync(path.join('dist', 'package.json'), JSON.stringify(distMeta, null, 2))
-console.log('Wrote dist/package.json')
+// npm shows the README of the tarball: without it nobody knows what the package is, nor that it is for Kwirth
+fs.copyFileSync('README.md', path.join('dist', 'README.md'))
+console.log('Wrote dist/package.json and copied README.md to dist/')
 
 const npmName = \`\${meta.publisher}/kwirth-plugin-\${meta.id}\`
 console.log("Done. Run 'npm publish --access=public' on your 'dist' folder in order to publish your package to npmjs.")
@@ -366,6 +400,9 @@ const kwirthGlobalsPlugin = {
             'react': 'window.__kwirth__.React',
             '@mui/material': 'window.__kwirth__.MUI.material',
             '@mui/icons-material': 'window.__kwirth__.MUI.icons',
+            // the curated icon list: the same object as above, which the core publishes once. Without it
+            // esbuild bundles kwirthicons.js and, through it, MUI and emotion: the build breaks
+            '@kwirthmagnify/kwirth-common-front/icons': 'window.__kwirth__.MUI.icons',
             '@kwirthmagnify/kwirth-common': 'window.__kwirth__.kwirthCommon',
             '@kwirthmagnify/kwirth-common-front': 'window.__kwirth__.kwirthCommonFront',
             /*
@@ -803,7 +840,7 @@ export class ${className}Data implements I${className}Data {
 
 write(`src/front/${className}Setup.tsx`, `import React from 'react'
 import { Button, Dialog, DialogActions, DialogContent, DialogTitle } from '@mui/material'
-import { ${icon} } from '@mui/icons-material'
+import { ${icon} } from '@kwirthmagnify/kwirth-common-front/icons'
 import { ISetupProps } from '@kwirthmagnify/kwirth-common-front'
 import { ${className}Config, ${className}InstanceConfig } from './${className}Config'
 
@@ -842,7 +879,7 @@ export { ${className}Setup, ${className}Icon }
 write(`src/front/${className}TabContent.tsx`, `import React, { useEffect, useRef, useState } from 'react'
 import { IContentProps, ChannelNotStarted } from '@kwirthmagnify/kwirth-common-front'
 import { Box, List, ListItem, ListItemText, Typography } from '@mui/material'
-import { ${icon} } from '@mui/icons-material'
+import { ${icon} } from '@kwirthmagnify/kwirth-common-front/icons'
 import { I${className}Data } from './${className}Data'
 
 export const ${className}TabContent: React.FC<IContentProps> = (props: IContentProps) => {

@@ -155,6 +155,9 @@ mkdirSync(distDir, { recursive: true })
 
 copyFileSync(join(__dir, 'package.json'), join(distDir, 'package.json'))
 copyFileSync(join(__dir, 'login.json'), join(distDir, 'login.json'))
+// npm shows the README of the tarball: without it nobody knows what the package is, nor that it is for Kwirth
+if (existsSync(join(__dir, 'README.md'))) copyFileSync(join(__dir, 'README.md'), join(distDir, 'README.md'))
+else console.warn('WARNING: no README.md — the published package would have none')
 
 /*
  * TWO possible backgrounds, and only one has a ceiling:

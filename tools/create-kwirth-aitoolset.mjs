@@ -174,7 +174,7 @@ const websiteLine = website ? `\n    "website": "${website}",` : ''
 const devDeps = [
     ...(usesK8s ? ['        "@kubernetes/client-node": "^1.4.0"'] : []),
     // The provider handle's TYPES (IProviderHandle): at runtime common-back is the core's global, never bundled.
-    ...(usesProviders ? ['        "@kwirthmagnify/kwirth-common-back": "^0.6.11"'] : []),
+    ...(usesProviders ? ['        "@kwirthmagnify/kwirth-common-back": "^0.6.22"'] : []),
     '        "@types/node": "^20.12.13"',
     '        "esbuild": "^0.27.2"',
     '        "typescript": "^5.4.0"'
@@ -194,7 +194,7 @@ write('package.json', `{
         "test": "node --test tests/*.test.mjs"
     },
     "dependencies": {
-        "@kwirthmagnify/kwirth-common-ai": "^0.5.82"
+        "@kwirthmagnify/kwirth-common-ai": "^0.7.0"
     },
     "devDependencies": {
 ${devDeps}

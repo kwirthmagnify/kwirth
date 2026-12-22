@@ -110,9 +110,7 @@ if (fs.existsSync(providerDir) && !intoExisting) {
 
 const websiteLine = website ? `\n    "website": "${website}",` : ''
 const runtimeDeps = [
-    // 0.6.1 es la primera que trae 'trace' en IExtensionLogger, y el provider generado lo usa en su
-    // logger de respaldo. Con una anterior no compila.
-    '        "@kwirthmagnify/kwirth-common-back": "^0.6.1"',
+    '        "@kwirthmagnify/kwirth-common-back": "^0.6.22"',
     ...(usesExpress ? ['        "express": "^4.19.2"'] : [])
 ].join(',\n')
 const devDeps = [
@@ -121,8 +119,8 @@ const devDeps = [
     ...(hasFront ? [
         '        "@types/react": "^18.3.0"',
         '        "@types/react-dom": "^18.3.0"',
-        '        "@mui/material": "^7.1.2"',
-        '        "@mui/icons-material": "^7.1.2"'
+        '        "@mui/material": "9.5.0"',
+        '        "@mui/icons-material": "9.5.0"'
     ] : []),
     '        "esbuild": "^0.27.2"',
     '        "typescript": "^5.4.0"'
@@ -249,7 +247,10 @@ const distMeta = {
     requiresExtension: meta.requiresExtension ?? [],
     tags: meta.tags ?? [],
 }
-fs.writeFileSync(path.join('dist', 'package.json'), JSON.stringify(distMeta, null, 2))`
+fs.writeFileSync(path.join('dist', 'package.json'), JSON.stringify(distMeta, null, 2))
+// npm shows the README of the tarball: without it nobody knows what the package is, nor that it is for Kwirth
+if (fs.existsSync('README.md')) fs.copyFileSync('README.md', path.join('dist', 'README.md'))
+else console.warn('WARNING: no README.md — the published package would have none')`
 
 write('build.mjs', `import esbuild from 'esbuild'
 import { execFileSync } from 'child_process'
@@ -662,13 +663,13 @@ window.__kwirth_providers__['${id}'] = { ConfigDialog: ${className}ConfigDialog 
                         value={config.ingestToken}
                         onChange={(e) => setConfig(prev => ({ ...prev, ingestToken: e.target.value }))}
                         helperText='Bearer token external agents must present. Empty means the ingest route is open.'
-                        InputProps={{ endAdornment:
+                        slotProps={{ input: { endAdornment:
                             <InputAdornment position='end'>
                                 <IconButton onClick={() => setShowToken(!showToken)} edge='end'>
                                     {showToken ? <VisibilityOff /> : <Visibility />}
                                 </IconButton>
                             </InputAdornment>
-                        }}
+                        } }}
                     />` : ''
 
     const tokenImports = wantsRouter

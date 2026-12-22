@@ -186,6 +186,9 @@ const writeDistMeta = () => {
         requiresExtension: meta.requiresExtension ?? [],
         tags: meta.tags ?? [],
     }, null, 2))
+    // npm shows the README of the tarball: without it nobody knows what the package is, nor that it is for Kwirth
+    if (fs.existsSync('README.md')) fs.copyFileSync('README.md', path.join('dist', 'README.md'))
+    else console.warn('WARNING: no README.md — the published package would have none')
 }
 `
 
