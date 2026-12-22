@@ -1,0 +1,290 @@
+[
+  {
+    "signal": "metric",
+    "resource": {
+      "service.name": "checkout",
+      "service.instance.id": "checkout-1",
+      "k8s.namespace.name": "shop",
+      "k8s.pod.name": "checkout-7d9f-a",
+      "k8s.container.name": "app"
+    },
+    "scope": {
+      "name": "checkout",
+      "version": "1.0.0"
+    },
+    "metrics": [
+      {
+        "name": "queue.size",
+        "description": "Items waiting",
+        "unit": "{item}",
+        "type": "gauge",
+        "dataPoints": [
+          {
+            "time": "2026-12-22T10:00:00.000Z",
+            "attributes": {
+              "queue": "orders"
+            },
+            "value": 5
+          },
+          {
+            "time": "2026-12-22T10:00:00.000Z",
+            "attributes": {
+              "queue": "mail"
+            },
+            "value": 2.5
+          }
+        ]
+      },
+      {
+        "name": "http.server.requests",
+        "description": "Requests served",
+        "unit": "{request}",
+        "type": "sum",
+        "isMonotonic": true,
+        "aggregationTemporality": 2,
+        "dataPoints": [
+          {
+            "startTime": "2026-12-22T09:59:00.000Z",
+            "time": "2026-12-22T10:00:00.000Z",
+            "attributes": {
+              "http.route": "/pay"
+            },
+            "value": 100
+          }
+        ]
+      },
+      {
+        "name": "http.server.request.duration",
+        "description": "Duration of HTTP server requests",
+        "unit": "s",
+        "type": "histogram",
+        "aggregationTemporality": 2,
+        "dataPoints": [
+          {
+            "startTime": "2026-12-22T09:59:00.000Z",
+            "time": "2026-12-22T10:00:00.000Z",
+            "attributes": {
+              "http.route": "/pay"
+            },
+            "count": 10,
+            "sum": 1.5,
+            "bucketCounts": [
+              5,
+              3,
+              2,
+              0
+            ],
+            "explicitBounds": [
+              0.1,
+              0.5,
+              1
+            ]
+          }
+        ]
+      },
+      {
+        "name": "db.connections",
+        "unit": "{connection}",
+        "type": "sum",
+        "isMonotonic": false,
+        "aggregationTemporality": 2,
+        "dataPoints": [
+          {
+            "startTime": "2026-12-22T09:59:00.000Z",
+            "time": "2026-12-22T10:00:00.000Z",
+            "attributes": {},
+            "value": 7
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "signal": "metric",
+    "resource": {
+      "service.name": "checkout",
+      "service.instance.id": "checkout-1",
+      "k8s.namespace.name": "shop",
+      "k8s.pod.name": "checkout-7d9f-a",
+      "k8s.container.name": "app"
+    },
+    "scope": {
+      "name": "checkout",
+      "version": "1.0.0"
+    },
+    "metrics": [
+      {
+        "name": "queue.size",
+        "description": "Items waiting",
+        "unit": "{item}",
+        "type": "gauge",
+        "dataPoints": [
+          {
+            "time": "2026-12-22T10:00:15.000Z",
+            "attributes": {
+              "queue": "orders"
+            },
+            "value": 5
+          },
+          {
+            "time": "2026-12-22T10:00:15.000Z",
+            "attributes": {
+              "queue": "mail"
+            },
+            "value": 2.5
+          }
+        ]
+      },
+      {
+        "name": "http.server.requests",
+        "description": "Requests served",
+        "unit": "{request}",
+        "type": "sum",
+        "isMonotonic": true,
+        "aggregationTemporality": 2,
+        "dataPoints": [
+          {
+            "startTime": "2026-12-22T09:59:00.000Z",
+            "time": "2026-12-22T10:00:15.000Z",
+            "attributes": {
+              "http.route": "/pay"
+            },
+            "value": 130
+          }
+        ]
+      },
+      {
+        "name": "http.server.request.duration",
+        "description": "Duration of HTTP server requests",
+        "unit": "s",
+        "type": "histogram",
+        "aggregationTemporality": 2,
+        "dataPoints": [
+          {
+            "startTime": "2026-12-22T09:59:00.000Z",
+            "time": "2026-12-22T10:00:15.000Z",
+            "attributes": {
+              "http.route": "/pay"
+            },
+            "count": 16,
+            "sum": 2.7,
+            "bucketCounts": [
+              8,
+              5,
+              3,
+              0
+            ],
+            "explicitBounds": [
+              0.1,
+              0.5,
+              1
+            ]
+          }
+        ]
+      },
+      {
+        "name": "db.connections",
+        "unit": "{connection}",
+        "type": "sum",
+        "isMonotonic": false,
+        "aggregationTemporality": 2,
+        "dataPoints": [
+          {
+            "startTime": "2026-12-22T09:59:00.000Z",
+            "time": "2026-12-22T10:00:15.000Z",
+            "attributes": {},
+            "value": 7
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "signal": "metric",
+    "resource": {
+      "service.name": "billing",
+      "host.name": "vm-01"
+    },
+    "scope": {
+      "name": "billing"
+    },
+    "metrics": [
+      {
+        "name": "jobs.done",
+        "unit": "{job}",
+        "type": "sum",
+        "isMonotonic": true,
+        "aggregationTemporality": 1,
+        "dataPoints": [
+          {
+            "startTime": "2026-12-22T09:59:45.000Z",
+            "time": "2026-12-22T10:00:00.000Z",
+            "attributes": {},
+            "value": 6
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "signal": "metric",
+    "resource": {},
+    "scope": {
+      "name": ""
+    },
+    "metrics": [
+      {
+        "name": "temperature",
+        "unit": "Cel",
+        "type": "gauge",
+        "dataPoints": [
+          {
+            "time": "2026-12-22T10:00:00.000Z",
+            "attributes": {},
+            "value": 21.5
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "signal": "metric",
+    "resource": {
+      "service.name": "checkout",
+      "service.instance.id": "checkout-2"
+    },
+    "scope": {
+      "name": ""
+    },
+    "metrics": [
+      {
+        "name": "rpc.duration",
+        "unit": "ms",
+        "type": "exponentialHistogram",
+        "aggregationTemporality": 2,
+        "dataPoints": [
+          {
+            "startTime": "2026-12-22T09:59:00.000Z",
+            "time": "2026-12-22T10:00:00.000Z",
+            "attributes": {},
+            "count": 4,
+            "sum": 40,
+            "bucketCounts": []
+          }
+        ]
+      },
+      {
+        "name": "gc.pause",
+        "unit": "ms",
+        "type": "summary",
+        "dataPoints": [
+          {
+            "startTime": "2026-12-22T09:59:00.000Z",
+            "time": "2026-12-22T10:00:00.000Z",
+            "attributes": {}
+          }
+        ]
+      }
+    ]
+  }
+]

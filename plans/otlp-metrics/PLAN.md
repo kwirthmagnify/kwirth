@@ -3,7 +3,11 @@
 > **Estado:** 🚧 **reescrito el 2026-12-22 con la D3 nueva (OTLP no es Kubernetes).** ✅ **S0 hecho** (2026-12-22):
 > `kwirth-common-back@0.6.23` (`inClusterEndpoint`, `src/OtlpExport.ts`) y `kwirth-common-front@0.5.103`
 > (`otlpExportEndpoint`, `otlpExportVariables`, `otlpExportNote`; lleva también el arreglo de `ChannelAppBar` que
-> estaba sin publicar). `otlpExportNote` no recibe la señal: el texto es el mismo para las tres. Siguiente: S1.
+> estaba sin publicar). `otlpExportNote` no recibe la señal: el texto es el mismo para las tres.
+> ✅ **S1 hecho** (2026-12-22): tipos de D10 en `src/common/MetricsTypes.ts`; `src/back/otlpStore.ts` (`OtlpStore`:
+> `ingest`, `catalogInfo`, `sweep`, `sourceAssets`); `tests/back/otlpStore.test.ts` (18 casos) contra
+> `tests/fixtures/otel-metric-events.json`, capturados del dist real del provider. Harness 39/39; `otlpStore.ts`
+> 99.69 % líneas / 87.15 % ramas; tsc limpio. Core 0.6.155 publicado por el usuario con los commons. Siguiente: S2.
 >
 > Cuelga de [PRD.md](PRD.md) (decisiones D1–D13 y todos los tipos de D10, validados el 2026-12-22). Aquí solo el cómo: estado verificado del código, cambios por
 > fichero, streams y pruebas.
@@ -19,7 +23,8 @@
   aggregationTemporality?, dataPoints[] }` y cada punto `{ startTime?, time?, attributes, value?, count?, sum?,
   bucketCounts?, explicitBounds? }`. `resource` es un mapa plano (lo mismo que ya lee Log).
 - Los tiempos (`time`, `startTime`) llegan ya como **ISO** (`nsToIso`, precisión de milisegundos), no en nanos.
-  `aggregationTemporality`: 1 = DELTA, 2 = CUMULATIVE (OTLP). ⚠️ Comprobar en S1 con eventos reales.
+  `aggregationTemporality`: 1 = DELTA, 2 = CUMULATIVE (OTLP). ✅ Comprobado en S1 con eventos reales; además, el
+  histograma exponencial llega con `count`/`sum` y `bucketCounts: []` (sin p95) y el *summary* llega sin valores (no se ofrece).
 
 **Plugin `metrics`** (0.1.4)
 - **back** (`src/back/index.ts`, 867 líneas): `requirements = { storage:false, providers:['metrics'] }`, sin
