@@ -108,11 +108,19 @@ test('the Setup lists the OTLP metrics in a group of their own, a histogram as a
     const chipDeletes = dialog.locator('.MuiChip-deleteIcon')
     while (await chipDeletes.count() > 0) await chipDeletes.first().click()
 
-    await expect(dialog.getByText('Kubernetes (cAdvisor)', { exact: true })).toBeVisible()
-    await expect(dialog.getByText('OpenTelemetry', { exact: true })).toBeVisible()
+    // two tabs, each with how many metrics pass the filter: it opens on Kubernetes, with its cAdvisor metrics
+    const k8sTab = dialog.getByTestId('metrics-setup-tab-kubernetes')
+    const otlpTab = dialog.getByTestId('metrics-setup-tab-opentelemetry')
+    await expect(k8sTab).toHaveText(/^Kubernetes \(cAdvisor\) · [1-9]\d*$/)
+    await expect(k8sTab).toHaveAttribute('aria-selected', 'true')
+    await expect(dialog.getByRole('button', { name: 'kwirth_container_cpu_percentage', exact: true })).toBeVisible()
     await dialog.getByLabel('Filter').fill(`e2e${RUN}`)
+    // filtered by this run's names: no cAdvisor metric matches, and the five of this run are counted on their tab
+    await expect(k8sTab).toHaveText('Kubernetes (cAdvisor) · 0')
+    await expect(otlpTab).toHaveText('OpenTelemetry · 5', { timeout: 15000 })
+    await otlpTab.click()
     for (const name of [QUEUE, REQUESTS, `${DURATION} (avg)`, `${DURATION} (rate)`, `${DURATION} (p95)`]) {
-        await expect(dialog.getByRole('button', { name, exact: true }), `${name} in the OpenTelemetry group`).toBeVisible({ timeout: 15000 })
+        await expect(dialog.getByRole('button', { name, exact: true }), `${name} in the OpenTelemetry tab`).toBeVisible({ timeout: 15000 })
     }
 })
 
@@ -121,7 +129,7 @@ test('chosen and started, each kind is drawn with its exact value, and the VM wi
     for (const name of [QUEUE, REQUESTS, `${DURATION} (avg)`, `${DURATION} (rate)`, `${DURATION} (p95)`]) await dialog.getByRole('button', { name, exact: true }).click()
     await expect(dialog.locator('.MuiChip-label', { hasText: `otlp:${DURATION}:p95` })).toBeVisible()
     // the Value chart shows the last value as a number: what is checked
-    await dialog.getByRole('combobox').last().click()
+    await dialog.locator('.MuiFormControl-root', { has: page.getByText('Chart', { exact: true }) }).getByRole('combobox').click()
     await page.getByRole('option', { name: 'Value', exact: true }).click()
     await dialog.getByRole('button', { name: 'OK', exact: true }).click()
 
@@ -135,39 +143,27 @@ test('chosen and started, each kind is drawn with its exact value, and the VM wi
     await expect(page.locator('.MuiCard-root').filter({ hasText: 'kube-system' })).toHaveCount(0)
 })
 
-test('the filters: Service, Namespace and Pod list what the sources bring, and unticking hides them', async () => {
+test('the filter is Service only, as in Traces and Log: it lists the services the sources bring, and unticking hides them', async () => {
     const service = page.getByRole('combobox', { name: 'Service' })
     await expect(service).toBeEnabled()
+    // OTLP is not Kubernetes (D3): the Kubernetes filters are cAdvisor's, and this tab draws no cAdvisor metric, so they
+    // are disabled; and with one origin only there is nothing to choose in Source
+    for (const name of ['Source', 'Namespace', 'Controller', 'Pod']) {
+        await expect(page.getByRole('combobox', { name }), name).toHaveAttribute('aria-disabled', 'true')
+    }
 
-    // Namespace: the VM has none, so it is (none)
-    await page.getByRole('combobox', { name: 'Namespace' }).click()
-    await expect(page.getByRole('option', { name: 'shop' })).toBeVisible()
-    await page.getByRole('option', { name: '(none)' }).click()
-    await page.keyboard.press('Escape')
-    await expect(card(`OTLP · ${QUEUE}`, VM_ASSET)).toHaveCount(0)
-    await expect(card(`OTLP · ${QUEUE}`, API_ASSET)).toBeVisible()
-    await page.getByRole('combobox', { name: 'Namespace' }).click()
-    await page.getByRole('option', { name: '(none)' }).click()
-    await page.keyboard.press('Escape')
-    await expect(card(`OTLP · ${QUEUE}`, VM_ASSET)).toBeVisible()
-
-    // Service: unticking the api leaves only the VM
+    // the pod's service and the VM's, both listed
     await service.click()
+    await expect(page.getByRole('option', { name: API })).toBeVisible()
+    await expect(page.getByRole('option', { name: VM })).toBeVisible()
+    // unticking the api leaves only the VM
     await page.getByRole('option', { name: API }).click()
     await page.keyboard.press('Escape')
     await expect(card(`OTLP · ${QUEUE}`, API_ASSET)).toHaveCount(0)
     await expect(card(`OTLP · ${QUEUE}`, VM_ASSET)).toBeVisible()
+    // and ticking it again brings it back
     await service.click()
     await page.getByRole('option', { name: API }).click()
-    await page.keyboard.press('Escape')
-
-    // Pod: the api's pod
-    await page.getByRole('combobox', { name: 'Pod' }).click()
-    await page.getByRole('option', { name: `api-${RUN}` }).click()
-    await page.keyboard.press('Escape')
-    await expect(card(`OTLP · ${QUEUE}`, API_ASSET)).toHaveCount(0)
-    await page.getByRole('combobox', { name: 'Pod' }).click()
-    await page.getByRole('option', { name: `api-${RUN}` }).click()
     await page.keyboard.press('Escape')
     await expect(card(`OTLP · ${QUEUE}`, API_ASSET)).toBeVisible()
 })
