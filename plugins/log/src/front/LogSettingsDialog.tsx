@@ -8,10 +8,11 @@ import { exportNote, exportVariables } from './exportInfo'
     The channel's settings, from the ⋮ of its bar. Today only what the applications need to export their logs here,
     read-only (see exportInfo); whatever setting comes later goes in this same dialog.
 
-    The content has a fixed size and the dialog follows it: what does not fit scrolls inside, the box never moves.
+    A fixed width and the height of its text: read-only, nothing appears or disappears while it is open, so there is
+    no jump to prevent, and a fixed height would only clip or leave a gap depending on the note's length.
 */
 const SETTINGS_WIDTH = 900
-const SETTINGS_HEIGHT = 200
+
 interface ILogSettingsDialogProps {
     exportInfo?: ILogExportInfo
     clusterUrl?: string
@@ -21,8 +22,8 @@ interface ILogSettingsDialogProps {
 export const LogSettingsDialog: React.FC<ILogSettingsDialogProps> = ({ exportInfo, clusterUrl, onClose }) => (
     <Dialog open={true} onClose={onClose} maxWidth={false} data-testid='log-settings'>
         <DialogTitleHelp section='guide/extensions/plugins/log?id=opentelemetry-logs' docsUrl={docsUrl(clusterUrl, 'core', 'kwirth')}>Log settings</DialogTitleHelp>
-        <DialogContent sx={{ overflow: 'hidden' }}>
-          <Box sx={{ width: SETTINGS_WIDTH, height: SETTINGS_HEIGHT, overflowY: 'auto' }}>
+        <DialogContent>
+          <Box sx={{ width: SETTINGS_WIDTH }}>
             <Typography variant='subtitle2'>Sending OpenTelemetry logs to this Kwirth</Typography>
             <Typography variant='body2' sx={{ color: 'text.secondary', mt: 0.5 }}>
                 Point the OpenTelemetry exporter of your applications here. Every SDK can do it with <code>http/protobuf</code>; Node.js also with <code>http/json</code>. gRPC (port 4317) is not accepted.
