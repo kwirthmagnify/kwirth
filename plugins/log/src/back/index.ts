@@ -1,9 +1,34 @@
 import { IChannelInstances, IInstanceConfig, ISignalMessage, IInstanceConfigResponse, IInstanceMessage, BackChannelData, EInstanceMessageAction, EInstanceMessageFlow, EInstanceMessageChannel, ESignalMessageLevel, EInstanceMessageType, EClusterType, IBackChannelRequirements } from '@kwirthmagnify/kwirth-common'
 import { IBackChannelObject, IChannel } from '@kwirthmagnify/kwirth-common-back'
+import type { IProviderHandle, IProviderSubscriber } from '@kwirthmagnify/kwirth-common-back'
+import type { CoreV1Api, Log } from '@kubernetes/client-node'
 import * as stream from 'stream'
 import { PassThrough } from 'stream'
 import { Request, Response } from 'express'
-import { ILogInstanceConfig, ILogMessage } from '../common/LogTypes'
+import { ILogExportInfo, ILogInstanceConfig, ILogMessage } from '../common/LogTypes'
+import { otlpLines } from './otlp'
+import { inClusterEndpoint } from './exportEndpoint'
+
+const OTEL_PROVIDER = 'otel'
+
+// OTLP lines are gathered and sent every this many ms (PRD D9): a burst does not block the loop record by record.
+export const OTLP_FLUSH_MS = 500
+// Lines waiting for a socket that is not draining; past it the oldest go, as a tab's own limits would drop them anyway.
+export const OTLP_MAX_PENDING = 5000
+
+// The slice of the core's ClusterInfo this channel reads. Structural, since a plugin cannot import it.
+interface ILogClusterInfo {
+    logApi: Log
+    coreApi?: CoreV1Api
+    getProvider?(providerId: string, consumer: unknown): IProviderHandle | undefined
+}
+
+// An instance's subscription to the otel provider (PRD D8): only when the provider is there and the tab wants it.
+interface IOtlpSubscription {
+    handle: IProviderHandle
+    subscriber: IProviderSubscriber
+    pending: ILogMessage[]
+}
 
 interface IAsset {
     podNamespace: string
@@ -22,18 +47,125 @@ interface IInstance {
     paused: boolean
     isSending: boolean
     assets: IAsset[]
+    otlp?: IOtlpSubscription
 }
 
 class LogChannel implements IChannel {
     readonly channelId = 'log'
-    readonly requirements: IBackChannelRequirements = { storage: false, providers: [] }
-    clusterInfo: any
+    // otel is USED, not required (PRD D8): the core starts it when it is there, and log works the same without it
+    readonly requirements: IBackChannelRequirements = { storage: false, providers: [], optionalProviders: [OTEL_PROVIDER] }
+    clusterInfo: ILogClusterInfo
     backChannelObject: IBackChannelObject
     webSockets: { ws: WebSocket, lastRefresh: number, instances: IInstance[] }[] = []
+    private otlpTimer?: ReturnType<typeof setInterval>
 
-    constructor(clusterInfo: any, backChannelObject: IBackChannelObject) {
+    constructor(clusterInfo: ILogClusterInfo, backChannelObject: IBackChannelObject) {
         this.clusterInfo = clusterInfo
         this.backChannelObject = backChannelObject
+    }
+
+    // ── OTLP logs (PRD otlp-logs) ────────────────────────────────────────────────────────────────────────────
+
+    /*
+        Subscribes a new instance to the otel provider's 'logs' signal, one space per instance and no service filter
+        (D4: the channel keeps what belongs to its containers). Without the provider, or with the tab's switch off,
+        nothing at all: no error, no notice (RF1).
+    */
+    private subscribeOtlp = (instance: IInstance, config: ILogInstanceConfig): void => {
+        if (config.otlp === false) return
+        const handle = this.clusterInfo.getProvider?.(OTEL_PROVIDER, this)
+        if (!handle) return
+        const subscription: IOtlpSubscription = {
+            handle,
+            pending: [],
+            subscriber: { processProviderEvent: (_id: string, obj: unknown) => this.receiveOtlp(instance, obj) }
+        }
+        instance.otlp = subscription
+        Promise.resolve(handle.subscribe(subscription.subscriber, { spaces: [{ name: instance.instanceId, signals: ['logs'] }] })).catch(err => {
+            this.backChannelObject.logError?.(`Cannot subscribe to the otel provider: ${err instanceof Error ? err.message : String(err)}`)
+        })
+        this.otlpTimer ??= setInterval(this.flushOtlp, OTLP_FLUSH_MS)
+    }
+
+    /*
+        Where the applications must export their logs, told to a new instance in a START response of its own (the
+        core already sent its 'accepted' one): the tab's Settings shows it. Only the back knows it through a router.
+    */
+    private sendExportInfo = async (webSocket: WebSocket, instanceConfig: IInstanceConfig): Promise<void> => {
+        const exportInfo: ILogExportInfo = { inClusterEndpoint: await this.getInClusterEndpoint() }
+        const msg: ISignalMessage = {
+            action: EInstanceMessageAction.START, flow: EInstanceMessageFlow.RESPONSE, level: ESignalMessageLevel.INFO, channel: instanceConfig.channel,
+            instance: instanceConfig.instance, type: EInstanceMessageType.SIGNAL, text: 'Log started', data: exportInfo
+        }
+        try { webSocket.send(JSON.stringify(msg)) }
+        catch { /* the socket is gone: nobody to tell */ }
+    }
+
+    /*
+        This Kwirth's address inside its cluster, worked out once: the pod and its Service do not change while the back
+        lives. A failure (the API refused, say) is logged and not kept, so the next start tries again.
+    */
+    private inClusterEndpoint?: Promise<string | undefined>
+    private getInClusterEndpoint = async (): Promise<string | undefined> => {
+        this.inClusterEndpoint ??= inClusterEndpoint(this.clusterInfo.coreApi)
+        try { return await this.inClusterEndpoint }
+        catch (err) {
+            this.inClusterEndpoint = undefined
+            this.backChannelObject.logWarning?.(`Cannot work out this Kwirth's in-cluster address: ${err instanceof Error ? err.message : String(err)}`)
+            return undefined
+        }
+    }
+
+    // What the provider delivers: { last: { event: { data } } }. In pause it is dropped, as stdout is (sendBatch).
+    private receiveOtlp = (instance: IInstance, obj: unknown): void => {
+        if (!instance.otlp || instance.paused) return
+        const data = (obj as { last?: { event?: { data?: unknown } } } | undefined)?.last?.event?.data
+        const lines = otlpLines(data, instance.assets.map(a => a.msg), instance.timestamps)
+        if (lines.length === 0) return
+        const pending = instance.otlp.pending
+        pending.push(...lines)
+        if (pending.length > OTLP_MAX_PENDING) pending.splice(0, pending.length - OTLP_MAX_PENDING)
+    }
+
+    // Every OTLP_FLUSH_MS: what each instance gathered goes out on its socket's CURRENT ws (updateConnection swaps it).
+    private flushOtlp = (): void => {
+        for (const socket of this.webSockets) {
+            for (const instance of socket.instances) {
+                const pending = instance.otlp?.pending
+                if (!pending || pending.length === 0) continue
+                if (socket.ws.bufferedAmount > 0) continue      // not draining: it waits for the next tick
+                const lines = pending.splice(0, pending.length)
+                try { for (const line of lines) socket.ws.send(JSON.stringify(line)) }
+                catch { /* the socket is gone: removeConnection will clean up */ }
+            }
+        }
+    }
+
+    /*
+        Called by the core before replacing this instance (hot reload) or uninstalling the plugin. A subscription left
+        here would live on as a ghost that keeps receiving every log of the cluster. Only the OTLP side: the Kubernetes
+        streams keep the behaviour they always had.
+    */
+    cleanup = (): void => {
+        for (const socket of this.webSockets) {
+            for (const instance of socket.instances) this.unsubscribeOtlp(instance)
+        }
+        if (this.otlpTimer) {
+            clearInterval(this.otlpTimer)
+            this.otlpTimer = undefined
+        }
+    }
+
+    private unsubscribeOtlp = (instance: IInstance): void => {
+        if (!instance.otlp) return
+        const { handle, subscriber } = instance.otlp
+        instance.otlp = undefined
+        Promise.resolve(handle.unsubscribe(subscriber)).catch(() => { /* the provider is gone: nothing to undo */ })
+        const anyLeft = this.webSockets.some(s => s.instances.some(i => i.otlp))
+        if (!anyLeft && this.otlpTimer) {
+            clearInterval(this.otlpTimer)
+            this.otlpTimer = undefined
+        }
     }
 
     /*
@@ -125,6 +257,8 @@ class LogChannel implements IChannel {
                     previous: false, paused: false, assets: [], isSending: false
                 })
                 instance = socket.instances[len - 1]
+                this.subscribeOtlp(instance, instanceConfig.data as ILogInstanceConfig)
+                void this.sendExportInfo(webSocket, instanceConfig)
             }
 
             const logStream: PassThrough = new stream.PassThrough()
@@ -241,7 +375,8 @@ class LogChannel implements IChannel {
                     asset.passThroughStream?.destroy()
                     ;(asset.readableStream as stream.Readable | undefined)?.destroy()
                 }
-                socket.instances.splice(pos, 1)
+                const [removed] = socket.instances.splice(pos, 1)
+                this.unsubscribeOtlp(removed)       // RF6: stop, close and disconnection all come through here
             }
         }
     }

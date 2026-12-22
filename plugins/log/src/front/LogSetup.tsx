@@ -21,6 +21,7 @@ const LogSetup: React.FC<ISetupProps> = (props: ISetupProps) => {
     const [timestamp, setTimestamp] = useState(logInstanceConfig.timestamp)
     const [fromStart, setFromStart] = useState(logInstanceConfig.fromStart)
     const [fromNowOn, setFromNowOn] = useState(logConfig.fromNowOn)
+    const [otlp, setOtlp] = useState(logInstanceConfig.otlp !== false)
     const startTimeRef = useRef<any>(null)
     const defaultRef = useRef<HTMLInputElement | null>(null)
 
@@ -34,6 +35,7 @@ const LogSetup: React.FC<ISetupProps> = (props: ISetupProps) => {
         logConfig.startDiagnostics = (selectedTab === 'sd')
         logInstanceConfig.previous = previous
         logInstanceConfig.timestamp = timestamp
+        logInstanceConfig.otlp = otlp
         logInstanceConfig.fromStart = fromStart || (selectedTab === 'sd')
         logInstanceConfig.startTime = fromNowOn ? Date.now() : new Date(startTimeRef.current?.value).getTime()
         props.onChannelSetupClosed(props.channel, {
@@ -55,7 +57,7 @@ const LogSetup: React.FC<ISetupProps> = (props: ISetupProps) => {
     return (
         <Dialog open={true}>
             <DialogTitle>Configure log stream</DialogTitle>
-            <DialogContent sx={{ height: '400px', overflow: 'hidden' }}>
+            <DialogContent sx={{ height: '440px', overflow: 'hidden' }}>
                 <Stack spacing={2} sx={{ display: 'flex', flexDirection: 'column', width: '50vh', pt: 1 }}>
                     <Stack
                         direction='row'
@@ -65,6 +67,11 @@ const LogSetup: React.FC<ISetupProps> = (props: ISetupProps) => {
                         }}>
                         <TextField value={maxMessages} onChange={(e: ChangeEvent<HTMLInputElement>) => setMaxMessages(+e.target.value)} variant='standard' label='Max messages' type='number' sx={{ width: '50%' }} />
                         <FormControlLabel control={<Checkbox checked={showNames} onChange={(e) => setShowNames(e.target.checked)} />} label='Show names' sx={{ width: '50%' }} />
+                    </Stack>
+                    {/* PRD otlp-logs D2: on by default; it only matters when the OpenTelemetry provider is installed */}
+                    <Stack direction='row' sx={{ alignItems: 'baseline' }}>
+                        <Switch checked={otlp} onChange={(e: ChangeEvent<HTMLInputElement>) => setOtlp(e.target.checked)} slotProps={{ input: { 'aria-label': 'Include OpenTelemetry logs' } }} data-testid='log-setup-otlp' />
+                        <Typography>Include OpenTelemetry logs</Typography>
                     </Stack>
                     <Tabs value={selectedTab} onChange={(_: React.SyntheticEvent, v: string) => setSelectedTab(v)}>
                         <Tab key='log' label='Log Stream' value='log' sx={{ width: '50%' }} />

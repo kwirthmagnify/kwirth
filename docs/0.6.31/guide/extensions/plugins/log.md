@@ -14,6 +14,7 @@ The **Log** channel streams **container logs in real time**. Depending on the [V
 - Investigate an incident across **all pods** of a namespace or Deployment at once.
 - Follow a **single container** in a multi-container pod.
 - Search historical lines from a container's start time.
+- See the logs your applications **export with OpenTelemetry** next to what their containers print (see [OpenTelemetry logs](#opentelemetry-logs)).
 
 ## User guide
 
@@ -30,7 +31,8 @@ Opening and running a Log channel follows the standard [channel lifecycle](../..
 
 The running view gives you:
 
-- **Counters** — running totals of **Lines**, **Warning** and **Error**.
+- **Counters** — running totals of **Lines**, **Warning** and **Error**. A container line counts by its text (`WARNING`, `ERROR`); an OpenTelemetry log by its severity.
+- **OpenTelemetry filters** — **Source**, **Severity**, **Trace ID** and **Attribute**, described in [Filtering the OpenTelemetry logs](#filtering-the-opentelemetry-logs).
 - **Filter box** — show only matching lines; the **`.*`** button enables **regular expressions** and **`Aa`** toggles **case sensitivity**.
 - **Timestamps and source names** — each line can show *when* and *which pod/container* produced it.
 
@@ -44,6 +46,7 @@ The first time you **Start** the channel, the **Configure log stream** dialog ap
 |---|---|
 | **Max messages** | Size of the line buffer kept in memory (e.g. `5000`). |
 | **Show names** | Prefix each line with its pod/container name. |
+| **Include OpenTelemetry logs** | Also show the logs the applications in these containers export with OpenTelemetry. On by default; it does nothing when the OpenTelemetry provider is not installed. See [OpenTelemetry logs](#opentelemetry-logs). |
 | **Get messages from now on** | Stream only lines produced from this moment. |
 | **Get messages from container start time** | Pull history from the given **Start time** (turn on to see *existing* logs, not just new ones). |
 | **Get messages of previous container** | Include logs from the container's **previous run** (useful after a crash/restart). |
@@ -67,7 +70,95 @@ The dialog has a second tab, **START DIAGNOSTICS**, with advanced options that c
 | &nbsp;&nbsp;• *Keep together messages from the same pod* | Group consecutive lines by pod, so a pod's output stays contiguous. |
 | &nbsp;&nbsp;• *Use message time for sorting* | Order lines by their **own timestamp** so multi-pod streams read chronologically (best for correlating events across pods). |
 
-*Max messages* and *Show names* at the top apply to **both** tabs.
+*Max messages*, *Show names* and *Include OpenTelemetry logs* at the top apply to **both** tabs.
+
+## OpenTelemetry logs
+
+Many applications do not only print to stdout: they send their logs with an **OpenTelemetry SDK**, with a severity, a trace id and attributes. When the [OpenTelemetry provider](../providers/otel) is installed, the Log channel shows those logs too, **in the stream of the container they come from**, mixed with what that container prints:
+
+![OpenTelemetry logs in a Log channel](../../../_media/guide/channel-log-otlp.png)
+
+- An OpenTelemetry log carries an **OTLP** mark and its **severity** in brackets, coloured: errors and fatal in red, warnings in amber, debug and trace dimmed.
+- With **Add timestamp to messages** on, its time goes first, like a container line, so it sorts with the rest when the stream is ordered by message time.
+- Only its text and its severity are drawn. A text of several lines is shown on one, with `⏎` where the line breaks were.
+- Nothing is stored: a log is shown if the tab is running when it arrives. While the tab is paused, OpenTelemetry logs are dropped, as container lines are.
+
+### How a log finds its container
+
+A log reaches a tab through the **Kubernetes attributes of its resource**, which the application has to send:
+
+| Attribute | |
+|---|---|
+| `k8s.namespace.name` | Required. |
+| `k8s.pod.name` | Required. |
+| `k8s.container.name` | Optional. Without it, the log goes to the first container of that pod the tab is following. |
+
+A log without the namespace and the pod, or of a pod the tab is not following, is not shown. Neither is one that arrives in the first moment after **Start**, before the container's stream is open.
+
+The pod's own name and namespace come from the **downward API**. This is the `env` block of a container that exports its logs to kwirth (change the endpoint to your kwirth's service, port and root path, and the service and container names to yours):
+
+```yaml
+env:
+  - name: K8S_NAMESPACE
+    valueFrom:
+      fieldRef:
+        fieldPath: metadata.namespace
+  - name: K8S_POD
+    valueFrom:
+      fieldRef:
+        fieldPath: metadata.name
+  - name: OTEL_EXPORTER_OTLP_PROTOCOL
+    value: http/protobuf
+  - name: OTEL_EXPORTER_OTLP_ENDPOINT
+    value: http://kwirth.default.svc:3883/kwirth/provider/otlp
+  - name: OTEL_SERVICE_NAME
+    value: checkout
+  - name: OTEL_RESOURCE_ATTRIBUTES
+    value: k8s.namespace.name=$(K8S_NAMESPACE),k8s.pod.name=$(K8S_POD),k8s.container.name=app
+```
+
+`$(K8S_NAMESPACE)` and `$(K8S_POD)` are expanded by Kubernetes, so they must be declared **before** `OTEL_RESOURCE_ATTRIBUTES`. If your telemetry already goes through an OpenTelemetry Collector with the `k8sattributes` processor, it adds these attributes for you: send from the Collector to kwirth with its `otlphttp` exporter.
+
+### What each SDK needs
+
+Every SDK reads `OTEL_RESOURCE_ATTRIBUTES`, `OTEL_SERVICE_NAME` and the exporter variables above. What changes is how its logs are switched on:
+
+| Language | What to switch on |
+|---|---|
+| **Java** | The Java agent exports the logs of Logback, Log4j and java.util.logging over OTLP by default. |
+| **.NET** | With the automatic instrumentation, `ILogger` logs are exported by default. In code, `builder.Logging.AddOpenTelemetry(o => o.AddOtlpExporter())`. |
+| **Python** | With `opentelemetry-instrument`, set `OTEL_PYTHON_LOGGING_AUTO_INSTRUMENTATION_ENABLED=true` so the `logging` module is exported. |
+| **Node.js** | With `@opentelemetry/auto-instrumentations-node`, set `OTEL_LOGS_EXPORTER=otlp`; Winston, Pino and Bunyan logs are sent through it. Node.js can also export `http/json`. |
+| **Go** | No automatic instrumentation: create a logger provider with the `otlploghttp` exporter and bridge your logger to it (`otelslog` for `log/slog`). |
+
+Both `http/protobuf` and `http/json` are accepted, gzipped or not; gRPC is not. See the [OpenTelemetry provider](../providers/otel) for the endpoint and its security note: the ingest endpoints ask for no credential.
+
+### Settings and full screen
+
+The **⋮** at the right end of the tab's bar opens the menu. **Settings** shows, read-only, the variables an application needs to export its logs to this kwirth, the Kubernetes attributes included, so you can copy them. More settings will go in this dialog.
+
+![Log settings](../../../_media/guide/channel-log-settings.png)
+
+The endpoint shown is the address of this kwirth **inside its cluster** (its Service, port and root path), worked out by the kwirth that receives the logs. It is the same whether you reach the cluster directly or through a router (Bridge or IRIA Ianus). From outside the cluster, use the public address of kwirth's ingress followed by `/provider/otlp`. A kwirth that does not run as a pod shows the address your browser uses instead.
+
+In full screen, a bar at the top shows the channel, the cluster and its address. The ⋮ moves to a **☰** on that bar, which opens a side menu with the same options and, at its foot, the versions of Log and of kwirth.
+
+### Filtering the OpenTelemetry logs
+
+Next to the filter box, four filters work on the OpenTelemetry fields:
+
+![OpenTelemetry filters](../../../_media/guide/channel-log-otlp-filters.png)
+
+| Filter | What it does |
+|---|---|
+| **Source** | Tick **Kubernetes** (what the containers print), **OpenTelemetry**, or both (*All sources*, the default). |
+| **Severity** | Tick the levels to show, from **TRACE** to **FATAL** (all ticked by default). The severities exporters send are read as their level: `WARNING` is WARN, `Information` is INFO, `CRITICAL` is FATAL… A log whose severity is none of them only shows with every level ticked. |
+| **Trace ID** | Show the logs whose trace id contains what you type (case ignored): every log written while serving one request. |
+| **Attribute** | `key=value` shows the logs whose attribute `key` contains `value` (case ignored); `key` alone, the logs that have it. The resource's attributes count too, so `service.name=checkout` works. |
+
+While a **Severity**, **Trace ID** or **Attribute** filter is on, container lines are hidden: they have none of those fields. The filters add up, and up to the filter box, which keeps searching the text.
+
+The four filters are **disabled** when the tab was started with *Include OpenTelemetry logs* off.
 
 ## Examples
 
@@ -106,12 +197,15 @@ When a namespace is very chatty and you need lines to read **chronologically acr
 ## Admin guide
 
 - **Install / remove:** **☰ → Manage extensions → Plugins**. Install the **Log** plugin to make the `log` channel appear in the resource selector; remove it to hide it. See [Extending kwirth](../../admin/08-extending-kwirth) for the manager.
-- **Permissions:** a user needs streaming scopes on the target objects — typically **`view`** and **`stream`** (and **`filter`** to use the filter box). Restrict *which* logs a user can read with the object filters on their [resources](../../admin/04-security-and-permissions).
+- **Permissions:** a user needs streaming scopes on the target objects — typically **`view`** and **`stream`** (and **`filter`** to use the filter box). Restrict *which* logs a user can read with the object filters on their [resources](../../admin/04-security-and-permissions). The OpenTelemetry logs need no other scope: a user sees those of the containers they can already stream.
+- **OpenTelemetry logs:** install the [OpenTelemetry provider](../providers/otel). It is optional: without it the channel works as always, and the *Include OpenTelemetry logs* switch does nothing.
 
 ## Notes
 
 - What you can stream is bounded by your scopes; if a namespace or container is missing, it's usually a permissions matter.
 - Very large `Max messages` values use more browser memory; keep it reasonable for busy namespaces.
+- An application that prints its logs **and** exports them with OpenTelemetry shows each one twice, once per source. The OTLP mark tells them apart; untick a **Source**, or start with *Include OpenTelemetry logs* off, to see only one.
+- OpenTelemetry logs are not kept: what was exported before the tab started is not shown, unlike a container's history.
 
 ---
 

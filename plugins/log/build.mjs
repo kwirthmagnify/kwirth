@@ -10,8 +10,19 @@ const kwirthGlobalsPlugin = {
             'react': 'window.__kwirth__.React',
             '@mui/material': 'window.__kwirth__.MUI.material',
             '@mui/icons-material': 'window.__kwirth__.MUI.icons',
+            // the curated icon list: the same object as above, which the core publishes once
+            '@kwirthmagnify/kwirth-common-front/icons': 'window.__kwirth__.MUI.icons',
             '@kwirthmagnify/kwirth-common': 'window.__kwirth__.kwirthCommon',
             '@kwirthmagnify/kwirth-common-front': 'window.__kwirth__.kwirthCommonFront',
+            /*
+                🔴 Everything the core publishes on window.__kwirth__ goes HERE, used or not: a
+                package that is NOT on this map gets BUNDLED. llm-router (then vllm) shipped a 1 MB front.js without
+                noticing, because importing recharts dragged in d3 and 382 lodash modules; with it
+                mapped, the same bundle is 59 KB. If you use another library from the runtime barrel
+                (codemirror, the file manager…), add it here too.
+            */
+            'recharts': 'window.__kwirth__.recharts',
+            'react-dom': 'window.__kwirth__.ReactDOM',
             '@kwirthmagnify/kwirth-common-ai/front': 'window.__kwirth__.kwirthCommonAiFront',
             '@codemirror/view': 'window.__kwirth__.codeMirrorView',
             '@codemirror/state': 'window.__kwirth__.codeMirrorState',
@@ -22,24 +33,10 @@ const kwirthGlobalsPlugin = {
             '@codemirror/theme-one-dark': 'window.__kwirth__.codeMirrorThemeOneDark',
             '@uiw/react-codemirror': 'window.__kwirth__.uiwReactCodeMirror',
             '@jfvilas/react-file-manager': 'window.__kwirth__.jfvilasReactFileManager',
-            'recharts': 'window.__kwirth__.recharts',
-
-            '@kwirthmagnify/kwirth-common-front': 'window.__kwirth__.kwirthCommonFront',
-            '@kwirthmagnify/kwirth-common-ai/front': 'window.__kwirth__.kwirthCommonAiFront',
-            '@codemirror/view': 'window.__kwirth__.codeMirrorView',
-            '@codemirror/state': 'window.__kwirth__.codeMirrorState',
-            '@codemirror/commands': 'window.__kwirth__.codeMirrorCommands',
-            '@codemirror/search': 'window.__kwirth__.codeMirrorSearch',
-            '@codemirror/language': 'window.__kwirth__.codeMirrorLanguage',
-            '@codemirror/lang-yaml': 'window.__kwirth__.codeMirrorLangYaml',
-            '@codemirror/theme-one-dark': 'window.__kwirth__.codeMirrorThemeOneDark',
-            '@uiw/react-codemirror': 'window.__kwirth__.uiwReactCodeMirror',
-            '@jfvilas/react-file-manager': 'window.__kwirth__.jfvilasReactFileManager',
-            'recharts': 'window.__kwirth__.recharts',
-
+            'js-sha256': 'window.__kwirth__.jsSha256',
         }
         for (const pkg of Object.keys(globals)) {
-            build.onResolve({ filter: new RegExp(`^${pkg.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) }, () => ({ path: pkg, namespace: 'kwirth-globals' }))
+            build.onResolve({ filter: new RegExp(`^${pkg.replace(/[.*+?^${}()|[\\]\\]/g, '\\$&')}$`) }, () => ({ path: pkg, namespace: 'kwirth-globals' }))
         }
         build.onLoad({ filter: /.*/, namespace: 'kwirth-globals' }, (args) => ({
             contents: `const _m = ${globals[args.path]}; let _d = (_m != null && 'default' in Object(_m)) ? _m.default : _m; if (typeof _d !== 'function' && _d != null && typeof _d.default !== 'undefined') _d = _d.default; module.exports = Object.assign({}, (typeof _m === 'object' && _m !== null) ? _m : {}, {default: _d, __esModule: true});`,
@@ -54,10 +51,8 @@ const kwirthBackGlobalsPlugin = {
         const backGlobals = {
             '@kwirthmagnify/kwirth-common': 'global.__kwirth_back__.kwirthCommon',
             '@kwirthmagnify/kwirth-common-back': 'global.__kwirth_back__.kwirthCommonBack',
-            '@kwirthmagnify/kwirth-common-ai': 'global.__kwirth_back__.kwirthCommonAi',
-            '@kwirthmagnify/kwirth-common-ai/back': 'global.__kwirth_back__.kwirthCommonAiBack',
         }
-        build.onResolve({ filter: /^@kwirthmagnify\/kwirth-common(-ai(\/back)?|-back)?$/ }, (args) => {
+        build.onResolve({ filter: /^@kwirthmagnify\/kwirth-common(-back)?$/ }, (args) => {
             if (backGlobals[args.path]) return { path: args.path, namespace: 'kwirth-back-globals' }
         })
         build.onLoad({ filter: /.*/, namespace: 'kwirth-back-globals' }, (args) => ({
@@ -116,10 +111,24 @@ await esbuild.build({
 console.log('Built dist/back.js')
 
 const meta = JSON.parse(fs.readFileSync('package.json', 'utf-8'))
-const distMeta = { type: 'commonjs', extensionType: 'plugin', id: meta.id, name: `@kwirthmagnify/kwirth-plugin-${meta.id}`, displayName: meta.displayName, version: meta.version, description: meta.description, icon: meta.icon, ...(meta.website ? { website: meta.website } : {}), requiresRestart: meta.requiresRestart ?? false, requiresExtension: meta.requiresExtension ?? [], tags: meta.tags ?? [] }
+const distMeta = {
+    id: meta.id,
+    name: `${meta.publisher}/kwirth-plugin-${meta.id}`,
+    displayName: meta.displayName,
+    extensionType: 'plugin',
+    version: meta.version,
+    description: meta.description,
+    icon: meta.icon,
+    ...(meta.website ? { website: meta.website } : {}),
+    requiresRestart: meta.requiresRestart ?? false,
+    requiresExtension: meta.requiresExtension ?? [],
+    tags: meta.tags ?? [],
+}
 fs.writeFileSync(path.join('dist', 'package.json'), JSON.stringify(distMeta, null, 2))
-console.log('Wrote dist/package.json')
-
-// The package page on npm is this README: publishing without it leaves a page that says nothing.
+// npm shows the README of the tarball: without it nobody knows what the package is, nor that it is Kwirth's
 fs.copyFileSync('README.md', path.join('dist', 'README.md'))
-console.log('Copied README.md to dist/')
+console.log('Wrote dist/package.json and copied README.md to dist/')
+
+const npmName = `${meta.publisher}/kwirth-plugin-${meta.id}`
+console.log("Done. Run 'npm publish --access=public' on your 'dist' folder in order to publish your package to npmjs.")
+console.log(`Package will be accessible (and installable on Kwirth) via this URL: https://registry.npmjs.org/${npmName}/-/kwirth-plugin-${meta.id}-${meta.version}.tgz`)

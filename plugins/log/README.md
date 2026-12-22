@@ -16,6 +16,9 @@ colour-coded by origin, so following a request across three pods does not mean t
 - **Watching a deployment roll** and seeing every new pod join the stream on its own.
 - **Following one request** across the services that handled it, in one place.
 - **Keeping an eye on a namespace** without picking pods by hand.
+- **Seeing what your applications export with OpenTelemetry** next to what their containers print: with the
+  OpenTelemetry provider installed, those logs show up in the stream of their container, with their severity, and
+  can be filtered by source, severity, trace id or attribute. The provider is optional.
 
 ## Installing it
 

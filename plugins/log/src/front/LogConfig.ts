@@ -25,6 +25,7 @@ class LogInstanceConfig implements ILogInstanceConfig {
     timestamp = true
     fromStart = false
     startTime? = 0
+    otlp = true
 }
 
 export type { ILogConfig }

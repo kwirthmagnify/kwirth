@@ -5,6 +5,7 @@ import { LogIcon, LogSetup } from './LogSetup'
 import { LogData, ILogLine, ILogData } from './LogData'
 import { ILogConfig, LogInstanceConfig, LogConfig } from './LogConfig'
 import { ELogSortOrder, ILogMessage } from './LogTypes'
+import { ELogSource, ILogExportInfo } from '../common/LogTypes'
 import { LogTabContent } from './LogTabContent'
 
 export class LogChannel implements IChannel {
@@ -14,7 +15,7 @@ export class LogChannel implements IChannel {
     channelId = 'log'
 
     requirements: IChannelRequirements = {
-        accessString: false, clusterUrl: false, clusterInfo: false, exit: false,
+        accessString: false, clusterUrl: true, clusterInfo: false, exit: false,     // clusterUrl: Settings' endpoint when the back is not a pod, and the help
         frontChannels: false, metrics: false, notifier: true, notifications: true,
         setup: true, settings: false, palette: false, userSettings: false, webSocket: false, backChannels: false,
     }
@@ -33,10 +34,62 @@ export class LogChannel implements IChannel {
 
         let logMessage: ILogMessage = JSON.parse(wsEvent.data)
 
+        // One whole line into the tab: the sort order and the limits, the same for stdout and OTLP lines.
+        const addLine = (logLine: ILogLine, bufferName: string): void => {
+            if (logConfig.startDiagnostics) {
+                if (logData.messages.length < logConfig.maxMessages) {
+                    let cnt = logData.counters.get(bufferName)
+                    if (!cnt) { logData.counters.set(bufferName, 0); cnt = 0 }
+                    if (cnt < logConfig.maxPerPodMessages) {
+                        switch (logConfig.sortOrder) {
+                            case ELogSortOrder.POD: {
+                                let podIndex = logData.messages.findLastIndex(m => m.container === logLine.container && m.pod === logLine.pod && m.namespace === logLine.namespace)
+                                logData.messages.splice(podIndex + 1, 0, logLine)
+                                break
+                            }
+                            case ELogSortOrder.TIME: {
+                                const epoch = getMsgEpoch(logLine)
+                                if (isNaN(epoch)) {
+                                    logData.messages.push(logLine)
+                                }
+                                else {
+                                    let timeIndex = logData.messages.findLastIndex(m => getMsgEpoch(m) <= epoch)
+                                    logData.messages.splice(timeIndex + 1, 0, logLine)
+                                }
+                                break
+                            }
+                            default: logData.messages.push(logLine)
+                        }
+                        logData.counters.set(bufferName, ++cnt)
+                    } else {
+                        let txt = 'Max messages reached for ' + bufferName
+                        if (!logData.messages.some(m => m.text === txt)) logData.messages.push({ ...logLine, text: txt })
+                    }
+                    if ([...logData.counters.values()].reduce((prev, acc) => prev + acc, 0) > logConfig.maxMessages) action = EChannelRefreshAction.STOP
+                } else {
+                    action = EChannelRefreshAction.STOP
+                }
+            } else {
+                logData.messages.push(logLine)
+                if (logData.messages.length > logConfig.maxMessages) logData.messages.splice(0, logData.messages.length - logConfig.maxMessages)
+            }
+        }
+
         switch (logMessage.type) {
-            case EInstanceMessageType.DATA:
+            case EInstanceMessageType.DATA: {
                 action = EChannelRefreshAction.REFRESH
                 let bufferName = logMessage.namespace + '/' + logMessage.pod + '/' + logMessage.container
+                /*
+                    An OTLP line is already one whole line: it must NOT go through the buffer, which glues the chunks of
+                    the container's stdout until a line break, or it would stick to half a line of stdout.
+                */
+                if (logMessage.source === ELogSource.OTLP) {
+                    addLine({
+                        text: logMessage.text, namespace: logMessage.namespace, pod: logMessage.pod, container: logMessage.container, type: logMessage.type,
+                        source: logMessage.source, severity: logMessage.severity, traceId: logMessage.traceId, spanId: logMessage.spanId, attributes: logMessage.attributes
+                    }, bufferName)
+                    break
+                }
                 let text = logMessage.text
                 if (logData.buffers.get(bufferName)) {
                     text = logData.buffers.get(bufferName) + text
@@ -49,51 +102,19 @@ export class LogChannel implements IChannel {
                 }
                 for (let line of text.split('\n')) {
                     if (line.trim() === '') continue
-                    let logLine: ILogLine = { text: line, namespace: logMessage.namespace, pod: logMessage.pod, container: logMessage.container, type: logMessage.type }
-                    if (logConfig.startDiagnostics) {
-                        if (logData.messages.length < logConfig.maxMessages) {
-                            let cnt = logData.counters.get(bufferName)
-                            if (!cnt) { logData.counters.set(bufferName, 0); cnt = 0 }
-                            if (cnt < logConfig.maxPerPodMessages) {
-                                switch (logConfig.sortOrder) {
-                                    case ELogSortOrder.POD: {
-                                        let podIndex = logData.messages.findLastIndex(m => m.container === logLine.container && m.pod === logLine.pod && m.namespace === logLine.namespace)
-                                        logData.messages.splice(podIndex + 1, 0, logLine)
-                                        break
-                                    }
-                                    case ELogSortOrder.TIME: {
-                                        const epoch = getMsgEpoch(logLine)
-                                        if (isNaN(epoch)) {
-                                            logData.messages.push(logLine)
-                                        }
-                                        else {
-                                            let timeIndex = logData.messages.findLastIndex(m => getMsgEpoch(m) <= epoch)
-                                            logData.messages.splice(timeIndex + 1, 0, logLine)
-                                        }
-                                        break
-                                    }
-                                    default: logData.messages.push(logLine)
-                                }
-                                logData.counters.set(bufferName, ++cnt)
-                            } else {
-                                let txt = 'Max messages reached for ' + bufferName
-                                if (!logData.messages.some(m => m.text === txt)) logData.messages.push({ ...logLine, text: txt })
-                            }
-                            if ([...logData.counters.values()].reduce((prev, acc) => prev + acc, 0) > logConfig.maxMessages) action = EChannelRefreshAction.STOP
-                        } else {
-                            action = EChannelRefreshAction.STOP
-                        }
-                    } else {
-                        logData.messages.push(logLine)
-                        if (logData.messages.length > logConfig.maxMessages) logData.messages.splice(0, logData.messages.length - logConfig.maxMessages)
-                    }
+                    addLine({ text: line, namespace: logMessage.namespace, pod: logMessage.pod, container: logMessage.container, type: logMessage.type }, bufferName)
                 }
                 break
+            }
             case EInstanceMessageType.SIGNAL: {
                 let instanceMessage: IInstanceMessage = JSON.parse(wsEvent.data)
                 if (instanceMessage.flow === EInstanceMessageFlow.RESPONSE && instanceMessage.action === EInstanceMessageAction.START) {
-                    if (instanceMessage.instance !== '')
+                    if (instanceMessage.instance !== '') {
                         channelObject.instanceId = instanceMessage.instance
+                        // the back's own START carries where to export (Settings); the core's 'accepted' one, nothing
+                        const exportInfo = (JSON.parse(wsEvent.data) as ISignalMessage).data as ILogExportInfo | undefined
+                        if (exportInfo) logData.exportInfo = exportInfo
+                    }
                     else {
                         let signalMessage: ISignalMessage = JSON.parse(wsEvent.data)
                         channelObject.notify?.('log', ENotifyLevel.ERROR, signalMessage.text || signalMessage.event || '')
@@ -126,10 +147,12 @@ export class LogChannel implements IChannel {
         const logData: ILogData = channelObject.data
         logData.paused = false
         logData.started = true
+        // rebuilt field by field: otlp has to be carried here too, or the back would never see the switch
+        const otlp = logInstanceConfig.otlp !== false
         if (logConfig.startDiagnostics) {
-            logInstanceConfig = { fromStart: true, previous: logInstanceConfig.previous, timestamp: logInstanceConfig.timestamp }
+            logInstanceConfig = { fromStart: true, previous: logInstanceConfig.previous, timestamp: logInstanceConfig.timestamp, otlp }
         } else {
-            logInstanceConfig = { fromStart: false, previous: logInstanceConfig.previous, timestamp: logInstanceConfig.timestamp, ...(!logInstanceConfig.fromStart ? { startTime: logInstanceConfig.startTime } : {}) }
+            logInstanceConfig = { fromStart: false, previous: logInstanceConfig.previous, timestamp: logInstanceConfig.timestamp, otlp, ...(!logInstanceConfig.fromStart ? { startTime: logInstanceConfig.startTime } : {}) }
         }
         logData.messages = []
         channelObject.instanceConfig = logInstanceConfig

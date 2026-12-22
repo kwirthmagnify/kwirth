@@ -1,0 +1,86 @@
+[
+  {
+    "signal": "log",
+    "resource": {
+      "service.name": "shop",
+      "k8s.namespace.name": "default",
+      "k8s.pod.name": "shop-7d9f",
+      "k8s.container.name": "shop"
+    },
+    "scope": {
+      "name": "org.example.shop",
+      "version": "1.2.0"
+    },
+    "records": [
+      {
+        "timestamp": "2025-12-22T10:40:00.123Z",
+        "observedTimestamp": "2025-12-22T10:40:00.124Z",
+        "severityNumber": 17,
+        "severityText": "ERROR",
+        "body": "payment failed: card declined",
+        "attributes": {
+          "order.id": "A-42",
+          "retries": 3
+        },
+        "traceId": "5b8efff798038103d269b633813fc60c",
+        "spanId": "eee19b7ec3c1b174"
+      },
+      {
+        "timestamp": "2025-12-22T10:40:00.200Z",
+        "severityNumber": 9,
+        "body": "line one\nline two",
+        "attributes": {}
+      },
+      {
+        "observedTimestamp": "2025-12-22T10:40:00.300Z",
+        "severityNumber": 5,
+        "body": {
+          "event": "cache.miss",
+          "key": "user:7"
+        },
+        "attributes": {}
+      },
+      {
+        "timestamp": "2025-12-22T10:40:00.400Z",
+        "severityText": "warn",
+        "body": "slow query",
+        "attributes": {}
+      }
+    ]
+  },
+  {
+    "signal": "log",
+    "resource": {
+      "service.name": "worker",
+      "k8s.namespace.name": "default",
+      "k8s.pod.name": "worker-1"
+    },
+    "scope": {
+      "name": "worker"
+    },
+    "records": [
+      {
+        "timestamp": "2025-12-22T10:40:00.500Z",
+        "severityNumber": 13,
+        "body": "queue almost full",
+        "attributes": {}
+      }
+    ]
+  },
+  {
+    "signal": "log",
+    "resource": {
+      "service.name": "outside"
+    },
+    "scope": {
+      "name": "outside"
+    },
+    "records": [
+      {
+        "timestamp": "2025-12-22T10:40:00.600Z",
+        "body": "no k8s attributes",
+        "attributes": {}
+      }
+    ]
+  }
+]
