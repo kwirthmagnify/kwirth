@@ -12,6 +12,10 @@ actions to manage them.
 
 - **Browse the whole cluster** like a file explorer: workloads, networking, config, storage, access control,
   custom resources — each kind in its own section, kept current as the cluster changes.
+- **Gateway API** (since 0.4.0) in the network section, next to Ingresses: Gateways, Gateway classes,
+  Listener sets, HTTP / gRPC / TLS / TCP / UDP routes, Reference grants and Backend TLS policies, with their
+  status, their links (route → Gateway → class) and a template to create each. A cluster without its CRDs
+  says so in each folder instead of showing an empty list.
 - **An overview** with the cluster's consumption (CPU, memory, network), the validation badges of every kind
   of object, and the latest Kubernetes events.
 - **Details of any object**, with its events, its YAML (to edit and apply) and its relations.
@@ -47,7 +51,7 @@ Since **0.2.0** Magnify checks who is asking. It declares three scopes, each gra
 `cluster` and `admin` sit above all three, and the `Namespaces` of the key limit where it all applies.
 
 🔴 **The infrastructure is behind `cluster`, not behind these.** Nodes, CRDs, PersistentVolumes,
-ClusterRoles, StorageClasses — seeing them *or touching them* asks for `cluster`. That is the line
+ClusterRoles, StorageClasses, the whole Gateway API — seeing them *or touching them* asks for `cluster`. That is the line
 between a developer and an administrator: somebody with `magnify$write` deletes a pod and cannot drain a
 node.
 

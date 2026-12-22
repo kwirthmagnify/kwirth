@@ -35,6 +35,19 @@ export enum EMagnifyScope {
 }
 
 /*
+    Gateway API (the successor of Ingress): the kinds of its STANDARD channel (as of Gateway API 1.7, which
+    made ListenerSet, TLSRoute, TCPRoute and UDPRoute standard) that Magnify treats as its own. They are CRD
+    instances, so they arrive through LISTCRD and the 'events' provider and not through `executeList`; any
+    other kind of the same group (the experimental channel) stays a generic CRD instance.
+    🔴 One list, used by MAGNIFY_KINDS, by CLUSTER_SCOPED and by the front's routing, so they cannot drift.
+*/
+export const GATEWAY_API_GROUP = 'gateway.networking.k8s.io'
+export const GATEWAY_API_KINDS: string[] = [
+    'GatewayClass', 'Gateway', 'ListenerSet', 'HTTPRoute', 'GRPCRoute', 'TLSRoute', 'TCPRoute', 'UDPRoute',
+    'ReferenceGrant', 'BackendTLSPolicy'
+]
+
+/*
     The kinds Magnify can list. They are the options of the form that narrows `magnify$read`, so the
     admin ticks names instead of typing them — a kind typed with a typo hides nothing and says nothing.
 
@@ -50,8 +63,9 @@ export const MAGNIFY_KINDS: string[] = [
     'PersistentVolume', 'PersistentVolumeClaim', 'Pod', 'PodDisruptionBudget', 'PodMetrics',
     'PriorityClass', 'ReplicaSet', 'ReplicationController', 'ResourceQuota', 'Role', 'RoleBinding',
     'RuntimeClass', 'Secret', 'Service', 'ServiceAccount', 'StatefulSet', 'StorageClass',
-    'ValidatingWebhookConfiguration', 'VolumeAttachment'
-]
+    'ValidatingWebhookConfiguration', 'VolumeAttachment',
+    ...GATEWAY_API_KINDS
+].sort()
 
 /** The field of the thin scope's configuration. The channel is the only one that knows what it means. */
 export const MAGNIFY_HIDE_KINDS = 'hideKinds'

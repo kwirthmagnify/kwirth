@@ -21,9 +21,28 @@ if (entries.length === 0) { console.log('No tests (tests/**/*.test.ts).'); proce
 rmSync(OUT_DIR, { recursive: true, force: true })
 mkdirSync(OUT_DIR, { recursive: true })
 
+/*
+    The front's UI libraries are replaced by a stub (the same as metrics' and santacrash's runners). The front
+    tests exercise LOGIC, never a render; loading the real MUI in node asks for its styling engine (@emotion),
+    which the plugin does not have because in Kwirth MUI comes from the core. The stub answers any named
+    import with a function that renders nothing.
+*/
+const UI_LIBRARIES = /^(react|@mui\/material|@mui\/icons-material)(\/.*)?$/
+const uiStubs = {
+    name: 'ui-stubs',
+    setup(build) {
+        build.onResolve({ filter: UI_LIBRARIES }, (args) => ({ path: args.path, namespace: 'ui-stub' }))
+        build.onLoad({ filter: /.*/, namespace: 'ui-stub' }, () => ({
+            contents: 'const nothing = () => null; module.exports = new Proxy(nothing, { get: (_, key) => key === "__esModule" ? false : nothing })',
+            loader: 'js',
+        }))
+    },
+}
+
 // 3) Bundle TS -> ESM node20. The @kwirthmagnify/* packages are externalised (they are resolved at
 //    runtime from node_modules, as the core's copy is in production).
 await esbuild.build({
+    plugins: [uiStubs],
     entryPoints: entries,
     bundle: true, format: 'esm', platform: 'node', target: 'node20',
     outdir: OUT_DIR, outbase: TEST_DIR, outExtension: { '.js': '.mjs' },

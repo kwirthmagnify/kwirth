@@ -11,6 +11,8 @@ import { IFileObject } from '@jfvilas/react-file-manager'
 import { convertSizeToBytes, coresToNumber, objectEqual } from './Tools'
 import { MagnifyUserPreferences } from './components/MagnifyUserPreferences'
 import { IContentExternalData, closeContentExternal } from './components/ContentExternal'
+import { isGatewayApiCrd, isGatewayApiObject, syncGatewayApiFolders } from './components/GatewayApi'
+import { GATEWAY_API_KINDS } from '../common/MagnifyScopes'
 
 interface IMagnifyMessage extends IInstanceMessage {
     msgtype: 'magnifymessage'
@@ -126,6 +128,10 @@ class MagnifyChannel implements IChannel {
                                 else {
                                     channelObject.notify?.(this.channelId, ENotifyLevel.ERROR, 'Unexpected list: '+ content.kind)
                                 }
+                                if (content.kind === 'CustomResourceDefinitionList') {
+                                    magnifyData.crdListReceived = true
+                                    syncGatewayApiFolders(magnifyData)
+                                }
                                 magnifyData.files = [...magnifyData.files]
                                 return {
                                     action: EChannelRefreshAction.REFRESH
@@ -172,12 +178,15 @@ class MagnifyChannel implements IChannel {
                                     case 'ADDED':
                                     case 'MODIFIED':
                                         this.loadObject(response.event, channelObject, response.data.kind, magnifyData, response.data)
+                                        if (response.data.kind === 'CustomResourceDefinition') syncGatewayApiFolders(magnifyData)
                                         magnifyData.files = [...magnifyData.files]
                                         break
                                     case 'DELETED':
                                         if ('Namespace Node'.includes(response.data.kind) && magnifyData.updateCategoryValues) magnifyData.updateCategoryValues(response.data.kind, 'DELETED', response.data.metadata.name)
                                         let path = buildPath(response.data.kind, response.data.metadata.name, response.data.metadata.namespace)
-                                        if (path.startsWith('//')) {
+                                        // a kind of Gateway API's name from another group (Istio's Gateway) is a generic CRD instance
+                                        const isOtherGroupsGatewayKind = GATEWAY_API_KINDS.includes(response.data.kind) && !isGatewayApiObject(response.data)
+                                        if (path.startsWith('//') || isOtherGroupsGatewayKind) {
                                             // no top level section found (like custom, workload, network...), so this could be a CRDi
                                             magnifyData.files = magnifyData.files.filter(f => f.path !== '/custom/'+response.data.kind+'/'+response.data.metadata.name + (response.data.metadata.namespace? ':'+response.data.metadata.namespace : ''))
                                         }
@@ -186,8 +195,15 @@ class MagnifyChannel implements IChannel {
                                             if (path.startsWith('/custom/CustomResourceDefinition/')) {
                                                 let kind = response.data?.spec?.names?.kind
                                                 if (kind) {
-                                                    magnifyData.files = magnifyData.files.filter(f => !f.path.startsWith(`/custom/${kind}/`))
-                                                    magnifyData.files = magnifyData.files.filter(f => f.path !== `/custom/${kind}`)
+                                                    if (isGatewayApiCrd(response.data)) {
+                                                        // its folder in Network stays (D4) and says it is not installed; its objects go
+                                                        magnifyData.files = magnifyData.files.filter(f => !f.path.startsWith(`/network/${kind}/`))
+                                                        syncGatewayApiFolders(magnifyData)
+                                                    }
+                                                    else {
+                                                        magnifyData.files = magnifyData.files.filter(f => !f.path.startsWith(`/custom/${kind}/`))
+                                                        magnifyData.files = magnifyData.files.filter(f => f.path !== `/custom/${kind}`)
+                                                    }
                                                 }
                                             }
                                         }
@@ -479,6 +495,8 @@ class MagnifyChannel implements IChannel {
         else if (kind==='PodMetrics') this.loadPodMetrics(magnifyData, obj)
         else if (kind==='NodeMetrics') this.loadNodeMetrics(magnifyData, obj)
         else if (kind==='ComponentStatus') this.loadComponentStatus(magnifyData, obj)
+        // Gateway API is told apart by its GROUP: other CRDs may have a 'Gateway' kind too (Istio)
+        else if (isGatewayApiObject(obj)) this.loadGatewayApiObject(magnifyData, obj)
         else if (kind==='Event') { /* kube Events are not resource-tree objects; they are listed via the EVENTS command. Ignore here so we don't hit the default error if the user watches 'Event'. */ }
         else {
             if (!this.loadCustomResourceDefinitionInstance(magnifyData, obj)) {
@@ -504,6 +522,7 @@ class MagnifyChannel implements IChannel {
             path: buildPath('Namespace', obj.metadata.name, undefined),
             class: 'Namespace',
             data: {
+                labels: Object.entries(obj.metadata.labels || {}).map(([k, v]) => k + '=' + v).join(', '),
                 creationTimestamp: obj.metadata.creationTimestamp,
                 status: obj.status?.phase,
                 origin: obj
@@ -597,6 +616,17 @@ class MagnifyChannel implements IChannel {
             class: 'HorizontalPodAutoscaler',
             data: {
                 namespace: obj.metadata.namespace,
+                // what it scales on: the resource or metric of each entry, with its utilization target if it has one
+                metrics: (obj.spec?.metrics || []).map((m:any) => {
+                    const source = m.resource || m.containerResource || m.pods?.metric || m.object?.metric || m.external?.metric
+                    const target = (m.resource || m.containerResource)?.target?.averageUtilization
+                    return (source?.name || m.type) + (target !== undefined ? ' ' + target + '%' : '')
+                }).join(', '),
+                minpods: obj.spec?.minReplicas ?? 1,
+                maxpods: obj.spec?.maxReplicas,
+                replicas: obj.status?.currentReplicas ?? 0,
+                // the conditions that hold, as Jobs and Deployments show them
+                status: (obj.status?.conditions || []).filter((c:any) => c.status === 'True').map((c:any) => c.type).join(', '),
                 creationTimestamp: obj.metadata.creationTimestamp,
                 origin: obj
             }
@@ -640,6 +670,8 @@ class MagnifyChannel implements IChannel {
             class: 'PriorityClass',
             data: {
                 namespace: obj.metadata.namespace,
+                value: obj.value,
+                globalDefault: obj.globalDefault ? 'true' : 'false',
                 creationTimestamp: obj.metadata.creationTimestamp,
                 origin: obj
             }
@@ -657,6 +689,7 @@ class MagnifyChannel implements IChannel {
             class: 'RuntimeClass',
             data: {
                 namespace: obj.metadata.namespace,
+                handler: obj.handler,
                 creationTimestamp: obj.metadata.creationTimestamp,
                 origin: obj
             }
@@ -861,7 +894,8 @@ class MagnifyChannel implements IChannel {
             class: 'Endpoints',
             data: {
                 namespace: obj.metadata.namespace,
-                endpoints: obj.subsets ? obj.subsets?.map((subset:any) => subset.addresses?.map((a:any) => subset.ports?.map((p:any) => a.ip+':'+p.port)).join(',')) :'',
+                // a string, not an array: the list sorts by it, and an array is not sorted (nor separated between subsets)
+                endpoints: obj.subsets ? obj.subsets.map((subset:any) => subset.addresses?.map((a:any) => subset.ports?.map((p:any) => a.ip+':'+p.port)).join(',')).join(',') : '',
                 creationTimestamp: obj.metadata.creationTimestamp,
                 origin: obj
             }
@@ -902,6 +936,73 @@ class MagnifyChannel implements IChannel {
                 creationTimestamp: obj.metadata.creationTimestamp,
                 origin: obj
             }
+        })
+    }
+
+    /*
+        The six kinds of Gateway API, under Network. apiVersion and kind are kept as they come (they are not
+        forced like the built-in kinds do): a CRD may be served in more than one version, and what the user
+        edits and applies back must say the one it was read in.
+    */
+    loadGatewayApiObject(magnifyData:IMagnifyData, obj:any): void {
+        const conditionStatus = (conditions:any[]|undefined, type:string): string => conditions?.find(c => c.type === type)?.status ?? ''
+        let data:any = {
+            namespace: obj.metadata.namespace,
+            creationTimestamp: obj.metadata.creationTimestamp,
+            origin: obj
+        }
+        switch (obj.kind) {
+            case 'GatewayClass':
+                data.controller = obj.spec?.controllerName
+                data.accepted = conditionStatus(obj.status?.conditions, 'Accepted')
+                break
+            case 'Gateway':
+                data.gatewayClass = obj.spec?.gatewayClassName
+                data.addresses = obj.status?.addresses?.map((a:any) => a.value).join(',') ?? ''
+                data.listeners = obj.spec?.listeners?.length ?? 0
+                data.programmed = conditionStatus(obj.status?.conditions, 'Programmed')
+                break
+            case 'ListenerSet':
+                // its parent is a Gateway; with no namespace, the ListenerSet's own
+                data.parent = obj.spec?.parentRef ? (obj.spec.parentRef.namespace? obj.spec.parentRef.namespace+'/' : '') + obj.spec.parentRef.name : ''
+                data.listeners = obj.spec?.listeners?.length ?? 0
+                data.programmed = conditionStatus(obj.status?.conditions, 'Programmed')
+                break
+            case 'HTTPRoute':
+            case 'GRPCRoute':
+            case 'TLSRoute':
+            case 'TCPRoute':
+            case 'UDPRoute': {
+                data.hostnames = obj.spec?.hostnames?.join(', ') ?? ''
+                const parentRefs:any[] = obj.spec?.parentRefs ?? []
+                data.parents = parentRefs.map(p => (p.namespace? p.namespace+'/' : '') + p.name + (p.sectionName? ':'+p.sectionName : '')).join(', ')
+                /*
+                    Each parent (Gateway) accepts the route or not, in status.parents. A parent that has not
+                    answered yet is not a refusal: if nobody refused but somebody is still missing, 'Pending'.
+                */
+                const statusParents:any[] = obj.status?.parents ?? []
+                if (statusParents.some(p => conditionStatus(p.conditions, 'Accepted') === 'False')) data.accepted = 'False'
+                else if (parentRefs.length === 0) data.accepted = ''
+                else if (statusParents.length < parentRefs.length || statusParents.some(p => conditionStatus(p.conditions, 'Accepted') !== 'True')) data.accepted = 'Pending'
+                else data.accepted = 'True'
+                break
+            }
+            case 'ReferenceGrant':
+                data.from = obj.spec?.from?.map((f:any) => `${f.kind} (${f.namespace})`).join(', ') ?? ''
+                data.to = obj.spec?.to?.map((t:any) => t.kind + (t.name? '/'+t.name : '')).join(', ') ?? ''
+                break
+            case 'BackendTLSPolicy':
+                data.targets = obj.spec?.targetRefs?.map((t:any) => `${t.kind}/${t.name}` + (t.sectionName? ':'+t.sectionName : '')).join(', ') ?? ''
+                data.hostname = obj.spec?.validation?.hostname ?? ''
+                break
+        }
+        this.upsertObject(magnifyData, {
+            name: obj.metadata.name + (obj.metadata.namespace? ':'+obj.metadata.namespace : ''),
+            displayName: obj.metadata.name,
+            isDirectory: false,
+            path: buildPath(obj.kind, obj.metadata.name, obj.metadata.namespace),
+            class: obj.kind,
+            data
         })
     }
 
@@ -958,6 +1059,7 @@ class MagnifyChannel implements IChannel {
                 ready: obj.status.numberReady,
                 upToDate: obj.status.updatedNumberScheduled,
                 available: obj.status.numberAvailable,
+                nodeSelector: Object.entries(obj.spec?.template?.spec?.nodeSelector || {}).map(([k, v]) => k + '=' + v).join(', '),
                 creationTimestamp: obj.metadata.creationTimestamp,
                 origin: obj
             }
@@ -1094,7 +1196,8 @@ class MagnifyChannel implements IChannel {
             class: 'PersistentVolume',
             data: {
                 storageClass: obj.spec?.storageClassName,
-                size: obj.status?.capacity?.storage? convertSizeToBytes(obj.status?.capacity?.storage): 0,
+                // a PV has its capacity in spec (status.capacity is a PVC's)
+                capacity: obj.spec?.capacity?.storage? convertSizeToBytes(obj.spec.capacity.storage): 0,
                 claim: obj.spec?.claimRef?.name,
                 creationTimestamp: obj.metadata?.creationTimestamp,
                 status: obj.status?.phase,
@@ -1360,19 +1463,22 @@ class MagnifyChannel implements IChannel {
             }
         })
 
-        // for each CRD, we create an entry in the navigation pane for each resource type
-        let file:IFileObject = {
-            name: obj.spec.names.kind,
-            isDirectory: true,
-            path: '/custom/' + obj.spec.names.kind,
-            class: 'crdGroup',
-                children: 'crdInstance'
+        // for each CRD, we create an entry in the navigation pane for each resource type. Not for the kinds of
+        // Gateway API, whose folders are in Network (PRD D5): their instances are still requested below.
+        if (!isGatewayApiCrd(obj)) {
+            let file:IFileObject = {
+                name: obj.spec.names.kind,
+                isDirectory: true,
+                path: '/custom/' + obj.spec.names.kind,
+                class: 'crdGroup',
+                    children: 'crdInstance'
+            }
+            if (obj.spec.scope === 'Namespaced') {
+                file.categories = ['namespace']
+                file.children = 'crdNamespacedInstance'
+            }
+            this.upsertObject(magnifyData, file)
         }
-        if (obj.spec.scope === 'Namespaced') {
-            file.categories = ['namespace']
-            file.children = 'crdNamespacedInstance'
-        }
-        this.upsertObject(magnifyData, file)
         
         // for each CRD, we request the existent objects in that CRD (these are the CRD instances)
         // this is an initial sync. objects created afterward will be automatically synced
@@ -1422,11 +1528,11 @@ const buildPath = (kind:string, name:string, namespace:string|undefined) => {
     if (' V1APIResource Node Namespace ComponentStatus Image '.includes(' '+kind+' ')) section='cluster'
     if (' Pod Deployment DaemonSet ReplicaSet ReplicationController StatefulSet Job CronJob '.includes(' '+kind+' ')) section='workload'
     if (' ConfigMap Secret ResourceQuota LimitRange HorizontalPodAutoscaler PodDisruptionBudget PriorityClass RuntimeClass Lease ValidatingWebhookConfiguration MutatingWebhookConfiguration '.includes(' '+kind+' ')) section='config'
-    if (' Service Endpoints Ingress IngressClass NetworkPolicy '.includes(' '+kind+' ')) section='network'
+    if (' Service Endpoints Ingress IngressClass NetworkPolicy '.includes(' '+kind+' ') || GATEWAY_API_KINDS.includes(kind)) section='network'
     if (' PersistentVolumeClaim PersistentVolume StorageClass VolumeAttachment CSINode CSIDriver CSIStorageCapacity '.includes(' '+kind+' ')) section='storage'
     if (' ServiceAccount ClusterRole Role ClusterRoleBinding RoleBinding '.includes(' '+kind+' ')) section='access'
     if (' CustomResourceDefinition '.includes(' '+kind+' ')) section='custom'
-    if (' V1APIResource Node Namespace V1APIResource Image ComponentStatus ValidatingWebhookConfiguration MutatingWebhookConfiguration PersistentVolume StorageClass VolumeAttachment CSINode CSIDriver CSIStorageCapacity ClusterRole ClusterRoleBinding CustomResourceDefinition '.includes(' '+kind+' ')) 
+    if (' V1APIResource Node Namespace V1APIResource Image ComponentStatus ValidatingWebhookConfiguration MutatingWebhookConfiguration PersistentVolume StorageClass VolumeAttachment CSINode CSIDriver CSIStorageCapacity ClusterRole ClusterRoleBinding CustomResourceDefinition GatewayClass '.includes(' '+kind+' '))
         return '/'+section+'/'+kind+'/'+name
     else
         return '/'+section+'/'+kind+'/'+name+':'+namespace

@@ -2806,6 +2806,628 @@ objectSections.set('CustomResourceDefinition', [
     events
 ])
 
+// Gateway API ****************************************************************************************
+/*
+    Its conditions say what matters most (Accepted, Programmed, ResolvedRefs), and they are read by STATUS:
+    the reason of a healthy one is just its own type ('Accepted', 'Programmed'), so coloring by reason,
+    like the built-in kinds do, would say nothing.
+*/
+const gatewayApiConditions = (source:string, text:string): IDetailsItem => ({
+    name: 'conditions',
+    text,
+    source: [source],
+    format: 'objectlist',
+    style: ['table', 'ifpresent'],
+    items: [
+        {
+            name: 'type',
+            text: 'Type',
+            source: ['type'],
+            format: 'string',
+            style: ['property:status:True:green', 'property:status:False:red', 'property:status:Unknown:orange']
+        },
+        {
+            name: 'status',
+            text: 'Status',
+            source: ['status'],
+            format: 'string',
+        },
+        {
+            name: 'reason',
+            text: 'Reason',
+            source: ['reason'],
+            format: 'string',
+        },
+        {
+            name: 'message',
+            text: 'Message',
+            source: ['message'],
+            format: 'string',
+        },
+        {
+            name: 'age',
+            text: 'Age',
+            source: ['lastTransitionTime||$default'],
+            format: 'age',
+        }
+    ]
+})
+
+// The conditions of one parent (or ancestor), inside a table cell: just their types, colored by status
+const conditionTypes:IDetailsItem = {
+    name: 'conditions',
+    text: 'Conditions',
+    source: ['conditions'],
+    format: 'objectlist',
+    style: ['column'],
+    items: [
+        {
+            name: 'type',
+            text: '',
+            source: ['type'],
+            format: 'string',
+            style: ['property:status:True:green', 'property:status:False:red', 'property:status:Unknown:orange']
+        }
+    ]
+}
+
+/*
+    A route's references with Gateway API's defaults applied, so that the link reaches the object: a
+    parentRef with no kind is a Gateway, a backendRef with no kind is a Service, and with no namespace both
+    are in the route's own namespace.
+*/
+const routeParents = (rootObj:any) => (rootObj.spec?.parentRefs ?? []).map((p:any) => ({
+    kind: p.kind ?? 'Gateway',
+    name: p.name,
+    namespace: p.namespace ?? rootObj.metadata?.namespace,
+    sectionName: p.sectionName ?? ''
+}))
+/*
+    One row per rule: what it matches and where it sends the traffic. Computed rather than read, so that each
+    backend carries what its link needs (kind and namespace, with the defaults) and the text says only what
+    is not obvious: the kind if it is not a Service, the namespace if it is not the route's, the weight if the
+    rule splits the traffic.
+*/
+const routeRules = (rootObj:any) => (rootObj.spec?.rules ?? []).map((rule:any, ruleIndex:number) => {
+    const headers = (m:any): string[] => (m.headers ?? []).map((h:any) => `${h.name}=${h.value}`)
+    let matches:string[] = []
+    if (rootObj.kind === 'HTTPRoute') {
+        matches = (rule.matches ?? []).map((m:any) => [
+            m.method,
+            m.path ? `${m.path.value} (${m.path.type ?? 'PathPrefix'})` : undefined,
+            ...headers(m),
+            ...(m.queryParams ?? []).map((q:any) => `?${q.name}=${q.value}`)
+        ].filter(Boolean).join(' '))
+    }
+    else if (rootObj.kind === 'GRPCRoute') {
+        matches = (rule.matches ?? []).map((m:any) => [
+            m.method ? `${m.method.service ?? '*'}/${m.method.method ?? '*'}` : undefined,
+            ...headers(m)
+        ].filter(Boolean).join(' '))
+    }
+    const backendRefs:any[] = rule.backendRefs ?? []
+    const splits = backendRefs.length > 1
+    return {
+        rule: String(ruleIndex + 1),
+        matches: (matches.length > 0 ? matches : ['any']).map(text => ({ text })),
+        backends: backendRefs.map((b:any) => {
+            const kind = b.kind ?? 'Service'
+            const namespace = b.namespace ?? rootObj.metadata?.namespace
+            return {
+                kind,
+                name: b.name,
+                namespace,
+                prefix: kind === 'Service' ? '' : kind + '\u00a0',
+                detail: (b.port === undefined ? '' : ':' + b.port)
+                    + (namespace !== rootObj.metadata?.namespace ? `\u00a0(${namespace})` : '')
+                    // the CRD defaults weight to 1, so it is always there: it is only worth saying when it splits or is not 1
+                    + (splits || (b.weight ?? 1) !== 1 ? `\u00a0·\u00a0weight\u00a0${b.weight ?? 1}` : '')
+            }
+        })
+    }
+})
+
+// Every table of Gateway API has its own section, at full width (like Rules)
+const routeParentsSection:IDetailsSection = {
+    name: 'parents',
+    text: 'Parents',
+    root: 'origin',
+    items: [
+        {
+            name: 'parents',
+            text: '',
+            source: ['@object[]'],
+            format: 'objectlist',
+            style: ['table'],
+            invoke: (rootObj:any) => routeParents(rootObj),
+            items: [
+                { name: 'kind', text: 'Kind', source: ['kind'], format: 'string' },
+                { name: 'name', text: 'Name', source: ['#name'], format: 'string', style: ['link:kind:name:namespace'] },
+                { name: 'namespace', text: 'Namespace', source: ['namespace'], format: 'string' },
+                { name: 'sectionName', text: 'Section', source: ['sectionName'], format: 'string' }
+            ]
+        }
+    ]
+}
+// The Rules section of every route: TCPRoute, UDPRoute and TLSRoute have no matches, only backends
+const routeRulesSection = (withMatches:boolean): IDetailsSection => ({
+    name: 'rules',
+    text: 'Rules',
+    root: 'origin',
+    items: [
+        {
+            name: 'rules',
+            text: '',
+            source: ['@object[]'],
+            format: 'objectlist',
+            style: ['table'],
+            invoke: (rootObj:any) => routeRules(rootObj),
+            items: [
+                { name: 'rule', text: 'Rule', source: ['rule'], format: 'string' },
+                ...(withMatches ? [{
+                    name: 'matches',
+                    text: 'Matches',
+                    source: ['matches'],
+                    format: 'objectlist' as const,
+                    style: ['column'],
+                    items: [ { name: 'match', text: '', source: ['text'], format: 'string' as const } ]
+                }] : []),
+                {
+                    name: 'backends',
+                    text: 'Backends',
+                    source: ['backends'],
+                    format: 'objectlist',
+                    style: ['column'],
+                    items: [ { name: 'backend', text: '', source: ['prefix', '#name', 'detail'], format: 'string', style: ['link:kind:name:namespace'] } ]
+                }
+            ]
+        }
+    ]
+})
+// What each parent (Gateway) said of the route
+const routeStatusSection:IDetailsSection = {
+    name: 'status',
+    text: 'Status',
+    root: 'origin',
+    items: [
+        {
+            name: 'parents',
+            text: '',
+            source: ['status.parents'],
+            format: 'objectlist',
+            style: ['table', 'ifpresent'],
+            items: [
+                { name: 'parent', text: 'Parent', source: ['parentRef.name'], format: 'string' },
+                { name: 'section', text: 'Section', source: ['parentRef.sectionName'], format: 'string' },
+                { name: 'controller', text: 'Controller', source: ['controllerName'], format: 'string' },
+                conditionTypes
+            ]
+        }
+    ]
+}
+
+// The listeners of a Gateway, and of a ListenerSet, which adds listeners to one
+const listenersSection:IDetailsSection = {
+    name: 'listeners',
+    text: 'Listeners',
+    root: 'origin',
+    items: [
+        {
+            name: 'listeners',
+            text: '',
+            source: ['spec.listeners'],
+            format: 'objectlist',
+            style: ['table'],
+            items: [
+                { name: 'name', text: 'Name', source: ['name'], format: 'string', style: ['bold'] },
+                { name: 'protocol', text: 'Protocol', source: ['protocol'], format: 'string' },
+                { name: 'port', text: 'Port', source: ['port'], format: 'string' },
+                { name: 'hostname', text: 'Hostname', source: ['hostname'], format: 'string' },
+                { name: 'tls', text: 'TLS', source: ['tls.mode'], format: 'string' },
+                { name: 'from', text: 'Routes from', source: ['allowedRoutes.namespaces.from'], format: 'string' }
+            ]
+        }
+    ]
+}
+// apart from spec.listeners: a Gateway nobody has programmed has no status, and its listeners still exist
+const listenersStatusSection:IDetailsSection = {
+    name: 'listenersStatus',
+    text: 'Listener status',
+    root: 'origin',
+    items: [
+        {
+            name: 'listenersStatus',
+            text: '',
+            source: ['status.listeners'],
+            format: 'objectlist',
+            style: ['table', 'ifpresent'],
+            items: [
+                { name: 'name', text: 'Listener', source: ['name'], format: 'string' },
+                { name: 'attachedRoutes', text: 'Attached routes', source: ['attachedRoutes'], format: 'string' },
+                conditionTypes
+            ]
+        }
+    ]
+}
+
+objectSections.set('GatewayClass', [
+    {
+        name: 'properties',
+        text: 'Properties',
+        root: 'origin',
+        items: [
+            ...basicCluster,
+            {
+                name: 'controller',
+                text: 'Controller',
+                source: ['spec.controllerName'],
+                format: 'string',
+                style: ['bold']
+            },
+            {
+                name: 'description',
+                text: 'Description',
+                source: ['spec.description'],
+                format: 'string',
+                style: ['ifpresent']
+            },
+            {
+                name: 'parameters',
+                text: 'Parameters',
+                source: ['spec.parametersRef.kind', '$\u00a0', 'spec.parametersRef.name'],
+                format: 'string',
+                style: ['ifpresent']
+            },
+            {
+                // filled in by RFMSetup: the Gateways of this class
+                name: 'gateways',
+                text: 'Gateways',
+                source: ['@object[]'],
+                items: [
+                    {
+                        name: 'gateway',
+                        text: '',
+                        source: ['#name', '$\u00a0(', 'namespace', '$)'],
+                        format: 'string',
+                        style: ['link:$Gateway:name:namespace']
+                    }
+                ],
+                format: 'objectlist',
+                style: ['column']
+            }
+        ]
+    },
+    {
+        name: 'conditions',
+        text: 'Conditions',
+        root: 'origin',
+        items: [ gatewayApiConditions('status.conditions', '') ]
+    },
+    events
+])
+
+objectSections.set('Gateway', [
+    {
+        name: 'properties',
+        text: 'Properties',
+        root: 'origin',
+        items: [
+            ...basicNamespaced,
+            {
+                name: 'gatewayClass',
+                text: 'Gateway class',
+                source: ['#spec.gatewayClassName'],
+                format: 'string',
+                style: ['bold', 'link:$GatewayClass:spec.gatewayClassName:.']
+            },
+            {
+                name: 'addresses',
+                text: 'Addresses',
+                source: ['status.addresses'],
+                format: 'objectlist',
+                style: ['column', 'ifpresent'],
+                items: [
+                    {
+                        name: 'address',
+                        text: '',
+                        source: ['value', '$\u00a0(', 'type', '$)'],
+                        format: 'string'
+                    }
+                ]
+            },
+            {
+                // filled in by RFMSetup: the routes that hang from this Gateway
+                name: 'routes',
+                text: 'Routes',
+                source: ['@object[]'],
+                items: [
+                    {
+                        name: 'route',
+                        text: '',
+                        source: ['kind', '$\u00a0', '#name', '$\u00a0(', 'namespace', '$)'],
+                        format: 'string',
+                        style: ['link:kind:name:namespace']
+                    }
+                ],
+                format: 'objectlist',
+                style: ['column']
+            },
+            {
+                // filled in by RFMSetup: the ListenerSets that add listeners to this Gateway
+                name: 'listenerSets',
+                text: 'Listener sets',
+                source: ['@object[]'],
+                items: [
+                    {
+                        name: 'listenerSet',
+                        text: '',
+                        source: ['#name', '$\u00a0(', 'namespace', '$)'],
+                        format: 'string',
+                        style: ['link:$ListenerSet:name:namespace']
+                    }
+                ],
+                format: 'objectlist',
+                style: ['column']
+            }
+        ]
+    },
+    listenersSection,
+    listenersStatusSection,
+    {
+        name: 'conditions',
+        text: 'Conditions',
+        root: 'origin',
+        items: [ gatewayApiConditions('status.conditions', '') ]
+    },
+    events
+])
+
+objectSections.set('ListenerSet', [
+    {
+        name: 'properties',
+        text: 'Properties',
+        root: 'origin',
+        items: [
+            ...basicNamespaced,
+            {
+                // with no namespace, the Gateway is in the ListenerSet's own namespace
+                name: 'gateway',
+                text: 'Gateway',
+                source: ['@object[]'],
+                format: 'objectlist',
+                style: ['column'],
+                invoke: (rootObj:any) => rootObj.spec?.parentRef ? [{
+                    name: rootObj.spec.parentRef.name,
+                    namespace: rootObj.spec.parentRef.namespace ?? rootObj.metadata?.namespace
+                }] : [],
+                items: [
+                    {
+                        name: 'gateway',
+                        text: '',
+                        source: ['#name', '$\u00a0(', 'namespace', '$)'],
+                        format: 'string',
+                        style: ['bold', 'link:$Gateway:name:namespace']
+                    }
+                ]
+            }
+        ]
+    },
+    listenersSection,
+    listenersStatusSection,
+    {
+        name: 'conditions',
+        text: 'Conditions',
+        root: 'origin',
+        items: [ gatewayApiConditions('status.conditions', '') ]
+    },
+    events
+])
+
+objectSections.set('HTTPRoute', [
+    {
+        name: 'properties',
+        text: 'Properties',
+        root: 'origin',
+        items: [
+            ...basicNamespaced,
+            {
+                name: 'hostnames',
+                text: 'Hostnames',
+                source: ['spec.hostnames'],
+                format: 'stringlist',
+                style: ['column', 'ifpresent']
+            },
+        ]
+    },
+    routeParentsSection,
+    routeRulesSection(true),
+    routeStatusSection,
+    events
+])
+
+objectSections.set('GRPCRoute', [
+    {
+        name: 'properties',
+        text: 'Properties',
+        root: 'origin',
+        items: [
+            ...basicNamespaced,
+            {
+                name: 'hostnames',
+                text: 'Hostnames',
+                source: ['spec.hostnames'],
+                format: 'stringlist',
+                style: ['column', 'ifpresent']
+            },
+        ]
+    },
+    routeParentsSection,
+    routeRulesSection(true),
+    routeStatusSection,
+    events
+])
+
+/*
+    TLSRoute, TCPRoute and UDPRoute: no matches, a rule is just where the traffic goes. TLSRoute routes by SNI
+    hostname; the other two, by the listener's port.
+*/
+const simpleRouteSections = (withHostnames:boolean): IDetailsSection[] => [
+    {
+        name: 'properties',
+        text: 'Properties',
+        root: 'origin',
+        items: [
+            ...basicNamespaced,
+            ...(withHostnames ? [{
+                name: 'hostnames',
+                text: 'Hostnames',
+                source: ['spec.hostnames'],
+                format: 'stringlist' as const,
+                style: ['column', 'ifpresent']
+            }] : []),
+        ]
+    },
+    routeParentsSection,
+    routeRulesSection(false),
+    routeStatusSection,
+    events
+]
+objectSections.set('TLSRoute', simpleRouteSections(true))
+objectSections.set('TCPRoute', simpleRouteSections(false))
+objectSections.set('UDPRoute', simpleRouteSections(false))
+
+objectSections.set('ReferenceGrant', [
+    {
+        name: 'properties',
+        text: 'Properties',
+        root: 'origin',
+        items: [
+            ...basicNamespaced
+        ]
+    },
+    {
+        name: 'from',
+        text: 'From',
+        root: 'origin',
+        items: [
+            {
+                name: 'from',
+                text: '',
+                source: ['spec.from'],
+                format: 'objectlist',
+                style: ['table'],
+                items: [
+                    { name: 'group', text: 'Group', source: ['group'], format: 'string' },
+                    { name: 'kind', text: 'Kind', source: ['kind'], format: 'string' },
+                    { name: 'namespace', text: 'Namespace', source: ['#namespace'], format: 'string', style: ['link:$Namespace:namespace:.'] }
+                ]
+            }
+        ]
+    },
+    {
+        name: 'to',
+        text: 'To',
+        root: 'origin',
+        items: [
+            {
+                name: 'to',
+                text: '',
+                source: ['spec.to'],
+                format: 'objectlist',
+                style: ['table'],
+                items: [
+                    { name: 'group', text: 'Group', source: ['group'], format: 'string' },
+                    { name: 'kind', text: 'Kind', source: ['kind'], format: 'string' },
+                    { name: 'name', text: 'Name (empty: all)', source: ['name'], format: 'string' }
+                ]
+            }
+        ]
+    },
+    events
+])
+
+objectSections.set('BackendTLSPolicy', [
+    {
+        name: 'properties',
+        text: 'Properties',
+        root: 'origin',
+        items: [
+            ...basicNamespaced,
+            {
+                name: 'hostname',
+                text: 'Hostname',
+                source: ['spec.validation.hostname'],
+                format: 'string',
+                style: ['ifpresent']
+            },
+            {
+                name: 'wellKnown',
+                text: 'Well-known CAs',
+                source: ['spec.validation.wellKnownCACertificates'],
+                format: 'string',
+                style: ['ifpresent']
+            }
+        ]
+    },
+    {
+        name: 'targets',
+        text: 'Targets',
+        root: 'origin',
+        items: [
+            {
+                name: 'targets',
+                text: '',
+                source: ['spec.targetRefs'],
+                format: 'objectlist',
+                style: ['table'],
+                items: [
+                    { name: 'kind', text: 'Kind', source: ['kind'], format: 'string' },
+                    { name: 'name', text: 'Name', source: ['#name'], format: 'string', style: ['link:kind:name:$$namespace'] },
+                    { name: 'sectionName', text: 'Section', source: ['sectionName'], format: 'string' }
+                ]
+            }
+        ]
+    },
+    {
+        name: 'caCertificates',
+        text: 'CA certificates',
+        root: 'origin',
+        items: [
+            {
+                name: 'caCertificates',
+                text: '',
+                source: ['spec.validation.caCertificateRefs'],
+                format: 'objectlist',
+                style: ['table', 'ifpresent'],
+                items: [
+                    { name: 'kind', text: 'Kind', source: ['kind'], format: 'string' },
+                    { name: 'name', text: 'Name', source: ['#name'], format: 'string', style: ['link:kind:name:$$namespace'] }
+                ]
+            }
+        ]
+    },
+    {
+        name: 'status',
+        text: 'Status',
+        root: 'origin',
+        items: [
+            {
+                name: 'ancestors',
+                text: '',
+                source: ['status.ancestors'],
+                format: 'objectlist',
+                style: ['table', 'ifpresent'],
+                items: [
+                    { name: 'ancestor', text: 'Ancestor', source: ['ancestorRef.name'], format: 'string' },
+                    { name: 'controller', text: 'Controller', source: ['controllerName'], format: 'string' },
+                    conditionTypes
+                ]
+            }
+        ]
+    },
+    events
+])
+
 objectSections.set('#crdInstance#', [
     {
         name: 'properties',

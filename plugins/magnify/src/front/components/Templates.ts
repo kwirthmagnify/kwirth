@@ -443,6 +443,174 @@ spec:
     name: external-ic
 `)
 
+// Gateway API (standard channel). ReferenceGrant in v1beta1: v1 is only served from Gateway API 1.7 on
+templates.set('GatewayClass',`
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: sample-gatewayclass
+spec:
+  controllerName: kwirthmagnify.github.io/sample-gateway-controller
+`)
+
+templates.set('Gateway',`
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: sample-gateway
+  namespace: default
+spec:
+  gatewayClassName: sample-gatewayclass
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 80
+      allowedRoutes:
+        namespaces:
+          from: Same
+`)
+
+templates.set('HTTPRoute',`
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: sample-httproute
+  namespace: default
+spec:
+  parentRefs:
+    - name: sample-gateway
+  hostnames:
+    - www.example.com
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      backendRefs:
+        - name: apache-service
+          port: 80
+`)
+
+templates.set('GRPCRoute',`
+apiVersion: gateway.networking.k8s.io/v1
+kind: GRPCRoute
+metadata:
+  name: sample-grpcroute
+  namespace: default
+spec:
+  parentRefs:
+    - name: sample-gateway
+  hostnames:
+    - grpc.example.com
+  rules:
+    - matches:
+        - method:
+            service: com.example.User
+            method: Login
+      backendRefs:
+        - name: grpc-service
+          port: 50051
+`)
+
+templates.set('ListenerSet',`
+apiVersion: gateway.networking.k8s.io/v1
+kind: ListenerSet
+metadata:
+  name: sample-listenerset
+  namespace: default
+spec:
+  parentRef:
+    name: sample-gateway
+  listeners:
+    - name: https
+      protocol: HTTPS
+      port: 443
+      hostname: www.example.com
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: sample-tls-secret
+`)
+
+templates.set('TLSRoute',`
+apiVersion: gateway.networking.k8s.io/v1
+kind: TLSRoute
+metadata:
+  name: sample-tlsroute
+  namespace: default
+spec:
+  parentRefs:
+    - name: sample-gateway
+  hostnames:
+    - tls.example.com
+  rules:
+    - backendRefs:
+        - name: tls-service
+          port: 443
+`)
+
+templates.set('TCPRoute',`
+apiVersion: gateway.networking.k8s.io/v1
+kind: TCPRoute
+metadata:
+  name: sample-tcproute
+  namespace: default
+spec:
+  parentRefs:
+    - name: sample-gateway
+  rules:
+    - backendRefs:
+        - name: tcp-service
+          port: 5432
+`)
+
+templates.set('UDPRoute',`
+apiVersion: gateway.networking.k8s.io/v1
+kind: UDPRoute
+metadata:
+  name: sample-udproute
+  namespace: default
+spec:
+  parentRefs:
+    - name: sample-gateway
+  rules:
+    - backendRefs:
+        - name: udp-service
+          port: 53
+`)
+
+templates.set('ReferenceGrant',`
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata:
+  name: sample-referencegrant
+  namespace: default
+spec:
+  from:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      namespace: frontend
+  to:
+    - group: ""
+      kind: Service
+`)
+
+templates.set('BackendTLSPolicy',`
+apiVersion: gateway.networking.k8s.io/v1
+kind: BackendTLSPolicy
+metadata:
+  name: sample-backendtlspolicy
+  namespace: default
+spec:
+  targetRefs:
+    - group: ""
+      kind: Service
+      name: apache-service
+  validation:
+    hostname: www.example.com
+    wellKnownCACertificates: System
+`)
+
 templates.set('NetworkPolicy',`
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy

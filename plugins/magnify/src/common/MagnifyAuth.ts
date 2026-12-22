@@ -1,5 +1,5 @@
 import { AccessKey, parseResources, parseThinScope } from '@kwirthmagnify/kwirth-common'
-import { EMagnifyScope, MAGNIFY_CLUSTER_SCOPE, MAGNIFY_HIDE_KINDS, MAGNIFY_SCOPE_LADDER } from './MagnifyScopes'
+import { EMagnifyScope, GATEWAY_API_KINDS, MAGNIFY_CLUSTER_SCOPE, MAGNIFY_HIDE_KINDS, MAGNIFY_SCOPE_LADDER } from './MagnifyScopes'
 
 /*
     Who may see what, inside Magnify.
@@ -41,7 +41,9 @@ const CLUSTER_SCOPED = new Set<string>([
     'CSIDriver', 'CSINode', 'ClusterRole', 'ClusterRoleBinding', 'ComponentStatus',
     'CustomResourceDefinition', 'IngressClass', 'MutatingWebhookConfiguration', 'Namespace', 'Node',
     'NodeMetrics', 'PersistentVolume', 'PriorityClass', 'RuntimeClass', 'StorageClass',
-    'ValidatingWebhookConfiguration', 'VolumeAttachment'
+    'ValidatingWebhookConfiguration', 'VolumeAttachment',
+    // Gateway API, the whole of it: how traffic enters the cluster is the installation's (PRD D6)
+    ...GATEWAY_API_KINDS
 ])
 
 /** One resource of the key, already taken apart into what this channel needs. */
@@ -189,3 +191,13 @@ export const needsFiltering = (accessKey: AccessKey | undefined): boolean =>
 export const filterItems = <T extends { metadata?: { namespace?: string } }>(
     accessKey: AccessKey | undefined, kind: string, items: T[]
 ): T[] => items.filter(item => canSee(accessKey, kind, item.metadata?.namespace))
+
+/*
+    🔴 The same, for the instances of a CRD (LISTCRD), where every item says its own kind. It is applied
+    ALWAYS, and not only to keys with limits like `filterItems`: `executeList` never asks Kubernetes for a
+    kind the key cannot see, but LISTCRD names a CRD the browser chose, so a key with only `magnify$user`
+    could ask for any of them. An item with no kind cannot be decided, so it does not go out.
+*/
+export const filterCrdItems = <T extends { kind?: string, metadata?: { namespace?: string } }>(
+    accessKey: AccessKey | undefined, items: T[]
+): T[] => items.filter(item => typeof item.kind === 'string' && item.kind !== '' && canSee(accessKey, item.kind, item.metadata?.namespace))

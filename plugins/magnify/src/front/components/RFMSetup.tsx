@@ -11,6 +11,8 @@ import { objectSections, podsSection } from "./DetailsSections"
 import { v4 as uuid } from 'uuid'
 import { EInstanceMessageAction, EInstanceMessageFlow, EInstanceMessageType } from "@kwirthmagnify/kwirth-common"
 import { SECTION_IMAGES } from './SectionImages'
+import { isGatewayApiCrd, syncGatewayApiFolders } from './GatewayApi'
+import { GATEWAY_API_KINDS } from '../../common/MagnifyScopes'
 
 const setPropertyFunction = (space:ISpace, propName:string, invoke:(p:string) => void) => {
     if (!space.properties) return
@@ -324,6 +326,13 @@ const rfmSetup = (
                         <Typography variant='body2'>Services: {magnifyData.files.filter(f => f.class==='Service').length}</Typography>
                         <Typography variant='body2'>Ingresses: {magnifyData.files.filter(f => f.class==='Ingress').length}</Typography>
                         <Typography variant='body2'>Ingress classes: {magnifyData.files.filter(f => f.class==='IngressClass').length}</Typography>
+                        {/* Gateway API: a kind whose CRD is not there is "not installed", not 0 (PRD D4); without the CRD list, nobody knows */}
+                        {[['Gateway','Gateways'], ['GatewayClass','Gateway classes'], ['ListenerSet','Listener sets'], ['HTTPRoute','HTTP routes'], ['GRPCRoute','gRPC routes'],
+                          ['TLSRoute','TLS routes'], ['TCPRoute','TCP routes'], ['UDPRoute','UDP routes'], ['ReferenceGrant','Reference grants'], ['BackendTLSPolicy','Backend TLS policies']].map(([kind, label]) => {
+                            const installed = magnifyData.files.some(f => f.class === 'CustomResourceDefinition' && isGatewayApiCrd(f.data?.origin) && f.data.origin.spec.names.kind === kind)
+                            const value = installed ? magnifyData.files.filter(f => f.class === kind).length : magnifyData.crdListReceived ? 'not installed' : 'unknown'
+                            return <Typography key={kind} variant='body2'>{label}: {value}</Typography>
+                        })}
                     </CardContent>
                 </Card>
                 <Card sx={{m:1, flexShrink: 0}}>
@@ -451,6 +460,9 @@ const rfmSetup = (
     const onUserPreferencesReload = () => {
         magnifyData.files = magnifyData.files.filter(f => f.isDirectory && f.path.split('/').length-1 <= 2)
         magnifyData.files = magnifyData.files.filter(f => f.class!=='crdGroup')
+        // the CRDs are asked for again (or not, if the user took them out): until they arrive nobody knows
+        magnifyData.crdListReceived = false
+        syncGatewayApiFolders(magnifyData)
         magnifyData.currentPath='/overview'
         requestList(channelObject)
     }
@@ -541,7 +553,8 @@ const rfmSetup = (
             setPropertyFunction(spcPod, 'status', showListPodStatus)
 
         // Controller ***************************************************************************
-            const showJobConditions = (p:any) => {
+            // the conditions that hold (status True): a Job's, a Deployment's (Available, Progressing)
+            const showTrueConditions = (p:any) => {
                 let f = magnifyData.files.find(x => p===x.path)
                 if (!f) return
                 if (!f.data?.origin?.status?.conditions) return <></>
@@ -573,6 +586,7 @@ const rfmSetup = (
             let spcClassDeployment = spaces.get('classDeployment')!
             setLeftItem(spcClassDeployment, 'create', () => onObjectCreate('Deployment'))
             let spcDeployment = spaces.get('Deployment')!
+            setPropertyFunction(spcDeployment, 'status', showTrueConditions)
             setLeftItem(spcDeployment,'details', onObjectDetails)
             setLeftItem(spcDeployment,'edit', onObjectEdit)
             setLeftItem(spcDeployment,'delete', onObjectDelete)
@@ -608,7 +622,7 @@ const rfmSetup = (
             let spcClassJob = spaces.get('classJob')!
             setLeftItem(spcClassJob, 'create', () => onObjectCreate('Job'))
             let spcJob = spaces.get('Job')!
-            setPropertyFunction(spcJob, 'conditions', showJobConditions)
+            setPropertyFunction(spcJob, 'conditions', showTrueConditions)
             setLeftItem(spcJob,'details', onObjectDetails)
             setLeftItem(spcJob,'edit', onObjectEdit)
             setLeftItem(spcJob,'delete', onObjectDelete)
@@ -808,6 +822,53 @@ const rfmSetup = (
                 }
             }
 
+        // Gateway API ************************************************************
+            for (const kind of GATEWAY_API_KINDS) {
+                setLeftItem(spaces.get('class' + kind)!, 'create', () => onObjectCreate(kind))
+                let spcGatewayApi = spaces.get(kind)!
+                setLeftItem(spcGatewayApi,'details', onObjectDetails)
+                setLeftItem(spcGatewayApi,'edit', onObjectEdit)
+                setLeftItem(spcGatewayApi,'delete', onObjectDelete)
+            }
+            // GatewayClass → its Gateways
+            let gatewaysItem = objectSections.get('GatewayClass')?.find(s => s.name==='properties')?.items.find(item => item.name === 'gateways')
+            if (gatewaysItem) {
+                gatewaysItem.invoke = (rootObj) => magnifyData.files
+                    .filter(f => f.class === 'Gateway' && f.data.origin.spec?.gatewayClassName === rootObj.metadata?.name)
+                    .map(f => ({ name: f.data.origin.metadata.name, namespace: f.data.origin.metadata.namespace }))
+            }
+            /*
+                Gateway → the routes that hang from it. A parentRef with no kind is a Gateway, and with no
+                namespace it is in the route's own namespace (Gateway API's defaults).
+            */
+            let routesItem = objectSections.get('Gateway')?.find(s => s.name==='properties')?.items.find(item => item.name === 'routes')
+            if (routesItem) {
+                const routeKinds = ['HTTPRoute', 'GRPCRoute', 'TLSRoute', 'TCPRoute', 'UDPRoute']
+                routesItem.invoke = (rootObj) => magnifyData.files
+                    .filter(f => routeKinds.includes(f.class ?? ''))
+                    .filter(f => (f.data.origin.spec?.parentRefs ?? []).some((p:any) =>
+                        (p.kind ?? 'Gateway') === 'Gateway' &&
+                        p.name === rootObj.metadata?.name &&
+                        (p.namespace ?? f.data.origin.metadata.namespace) === rootObj.metadata?.namespace))
+                    .map(f => ({ kind: f.data.origin.kind, name: f.data.origin.metadata.name, namespace: f.data.origin.metadata.namespace }))
+            }
+            // Gateway → the ListenerSets that add listeners to it (same defaults: kind Gateway, own namespace)
+            let listenerSetsItem = objectSections.get('Gateway')?.find(s => s.name==='properties')?.items.find(item => item.name === 'listenerSets')
+            if (listenerSetsItem) {
+                listenerSetsItem.invoke = (rootObj) => magnifyData.files
+                    .filter(f => f.class === 'ListenerSet')
+                    .filter(f => {
+                        const p = f.data.origin.spec?.parentRef
+                        return p && (p.kind ?? 'Gateway') === 'Gateway' && p.name === rootObj.metadata?.name &&
+                            (p.namespace ?? f.data.origin.metadata.namespace) === rootObj.metadata?.namespace
+                    })
+                    .map(f => ({ name: f.data.origin.metadata.name, namespace: f.data.origin.metadata.namespace }))
+            }
+            // until the CRDs arrive (if they ever do) the folders say Magnify cannot tell yet. A new array, so
+            // the file manager (which watches the array, not its items) reads the folders again
+            syncGatewayApiFolders(magnifyData)
+            magnifyData.files = [...magnifyData.files]
+
         // NetworkPolicy ************************************************************
             let spcClassNetworkPolicy = spaces.get('classNetworkPolicy')!
             setLeftItem(spcClassNetworkPolicy, 'create', () => onObjectCreate('NetworkPolicy'))
@@ -910,7 +971,19 @@ const rfmSetup = (
             // PersistentVolumeClaim *****************************************************
             let spcClassPersistentVolumeClaim = spaces.get('classPersistentVolumeClaim')!
             setLeftItem(spcClassPersistentVolumeClaim, 'create', () => onObjectCreate('PersistentVolumeClaim'))
+            // the pods that mount the claim, looked up when drawn: pods come and go, the claim's data does not change
+            const showPvcPods = (p:string) => {
+                const f = magnifyData.files.find(x => p===x.path)
+                if (!f) return
+                const claim = f.data.origin.metadata.name
+                const namespace = f.data.origin.metadata.namespace
+                return [magnifyData.files
+                    .filter(x => x.class==='Pod' && x.data?.origin?.metadata?.namespace===namespace
+                        && (x.data.origin.spec?.volumes || []).some((v:any) => v.persistentVolumeClaim?.claimName===claim))
+                    .map(x => x.data.origin.metadata.name).join(', ')]
+            }
             let spcPersistentVolumeClaim = spaces.get('PersistentVolumeClaim')!
+            setPropertyFunction(spcPersistentVolumeClaim, 'pods', showPvcPods)
             setLeftItem(spcPersistentVolumeClaim,'details', onObjectDetails)
             setLeftItem(spcPersistentVolumeClaim,'edit', onObjectEdit)
             setLeftItem(spcPersistentVolumeClaim,'delete', onObjectDelete)

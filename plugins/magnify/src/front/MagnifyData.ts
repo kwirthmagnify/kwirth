@@ -24,6 +24,12 @@ export interface IMagnifyData {
     metricsProviderMissing: boolean
     // same for the 'events' provider: the overview explains it instead of showing an empty events list
     eventsProviderMissing: boolean
+    /*
+        The list of CRDs has arrived, even if empty. It is what tells "Gateway API is not installed" (the list
+        came and its CRD is not there) from "Magnify cannot tell" (the key does not reach CRDs, or the user
+        took them out of the data preferences, so the list never comes).
+    */
+    crdListReceived: boolean
     metricsPodDetail: any[]
 
     logSearchResults: ILogSearchResult[]
@@ -52,6 +58,7 @@ export class MagnifyData implements IMagnifyData {
     metricsCluster = []
     metricsProviderMissing = false
     eventsProviderMissing = false
+    crdListReceived = false
     metricsPodDetail = []
     logSearchResults = []
     logSearchDone = true

@@ -42,7 +42,7 @@ Magnify declares three scopes, each granting everything below it. They are set p
 
 `cluster` and `admin` sit above all three, so an administrator is unaffected.
 
-🔴 **The infrastructure is not in any of them.** Nodes, CustomResourceDefinitions, PersistentVolumes, ClusterRoles, StorageClasses, IngressClasses and the Namespace list belong to the **installation**, not to a slice of it, so seeing them — *or touching them* — asks for **`cluster`**.
+🔴 **The infrastructure is not in any of them.** Nodes, CustomResourceDefinitions, PersistentVolumes, ClusterRoles, StorageClasses, IngressClasses, the Namespace list and the whole [Gateway API](#gateway-api) belong to the **installation**, not to a slice of it, so seeing them — *or touching them* — asks for **`cluster`**.
 
 That is the line between a developer and an administrator: `read` and `write` are for what a developer works with. A developer with `magnify$write` can delete a pod and **cannot drain a node**, cordon it, open a shell on it or delete an image from it.
 
@@ -85,7 +85,7 @@ The left pane groups everything the cluster contains. Click a category to expand
 | **Cluster** | Nodes, namespaces and cluster-scoped info. |
 | **Workload** | Pods, Deployments, Daemon Sets, Replica Sets, Replication Controllers, Stateful Sets, Jobs, Cron jobs. |
 | **Config** | ConfigMaps, Secrets and other configuration objects. |
-| **Network** | Services, Ingresses and networking objects. |
+| **Network** | Services, Ingresses, the [Gateway API](#gateway-api) and other networking objects. |
 | **Storage** | Volumes, claims, CSI drivers, volume attachments. |
 | **Access** | RBAC — Roles, ClusterRoles, bindings, service accounts. |
 | **Custom** | Your **CRDs** and their instances. |
@@ -254,6 +254,30 @@ Magnify has its **own Preferences** panel (left nav **Preferences**). It's an ac
 They differ when you reach a cluster through **its own** kwirth: a desktop just upgraded, connected to a kwirth inside the cluster that is still on an older version, shows both. Before, only the connected one was shown, as if the upgrade had not worked.
 
 > **The plugins come from the kwirth you are connected to**, Magnify included. If About shows a single version and you expected two, that kwirth has a Magnify older than `0.3.9`: update it there. A kwirth application older than this field also shows one, the connected kwirth's.
+
+## Gateway API
+
+Since **`plugin/magnify@0.4.0`** the [Gateway API](https://gateway-api.sigs.k8s.io/) (`gateway.networking.k8s.io`) is part of **Network**, next to Ingresses, and not a group of unknown CRDs under **Custom**. Its **standard** kinds each have their own folder:
+
+| Folder | Kind | Columns |
+|---|---|---|
+| **Gateways** | `Gateway` | Gateway class, addresses, listeners, Programmed |
+| **Gateway classes** | `GatewayClass` | Controller, Accepted |
+| **Listener sets** | `ListenerSet` | Parent Gateway, listeners, Programmed |
+| **HTTP routes** · **gRPC routes** · **TLS routes** | `HTTPRoute`, `GRPCRoute`, `TLSRoute` | Hostnames, parents, Accepted |
+| **TCP routes** · **UDP routes** | `TCPRoute`, `UDPRoute` | Parents, Accepted |
+| **Reference grants** | `ReferenceGrant` | From, To |
+| **Backend TLS policies** | `BackendTLSPolicy` | Targets, hostname |
+
+The **experimental** kinds of the group (those of its *experimental* channel only) are not there: they stay under **Custom** like any other CRD.
+
+**The folders are always there.** A folder whose CRD the cluster does not have says **"… is not installed in this cluster"** instead of showing an empty list, so *there are none* and *there is no Gateway API* never look the same. If Magnify could not read the CRD list it says it **cannot tell**. Installing the CRDs turns the folders into lists live, without reloading.
+
+**Accepted** on a route sums up what its parents said: `True`, `False`, or `Pending` while no Gateway has answered — which is what you see when no controller implements the Gateway class. **Network → Overview** counts every kind (or says *not installed*).
+
+**Details** show each object's conditions and its relations as links: a route's **Parents** and **Rules** (what each rule matches and the backends it sends to, with their weights when traffic is split), a Gateway's listeners with their status and the **routes and listener sets attached to it**, a class's Gateways, a ReferenceGrant's *From* and *To*, a policy's targets and CA certificates. **Create** opens the editor with a template of the kind.
+
+🔴 **The Gateway API asks for `cluster`.** It is the cluster's network entry — the Gateways, the classes, and the routes that decide where traffic goes — so seeing or touching any of it, in any namespace, asks for `cluster`, not for `magnify$read` or `magnify$write`.
 
 ## Editors, validation, search & CRDs
 

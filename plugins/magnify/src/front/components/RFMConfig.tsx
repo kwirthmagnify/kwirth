@@ -1,6 +1,7 @@
 import { IFileObject, ISpace, ISpaceMenuItem } from '@jfvilas/react-file-manager'
 import { AccountTree, Add, BarChart, CheckCircle, Delete, DeleteSweep, Edit, FolderCopy, Info, Pause, PlayArrow, RestartAlt, Search, Stop, Subject, Terminal, VerifiedUser } from '@kwirthmagnify/kwirth-common-front/icons'
 import { EditOff } from '../icons'
+import { GATEWAY_API_KINDS } from '../../common/MagnifyScopes'
 import { HomeRepairService, Iso, ManageSearch } from '../icons'
 import { Cluster, Config, Customize, Kubernetes, Network, Pod, Security, Settings, Storage } from '../icons/Icons'
 
@@ -304,6 +305,87 @@ const menu:IFileObject[] = [
         class: 'classIngressClass',
         children: 'IngressClass'
     },
+    // Gateway API: 'layout' and 'children' are switched by syncGatewayApiFolders when its CRD is not installed
+    // the object first and its class after, like Ingresses / Ingress classes
+    {   name: 'Gateways',
+        isDirectory: true,
+        path: '/network/Gateway',
+        layout: 'list',
+        class: 'classGateway',
+        categories: [ 'Namespace' ],
+        children: 'Gateway'
+    },
+    {   name: 'Gateway classes',
+        isDirectory: true,
+        path: '/network/GatewayClass',
+        layout: 'list',
+        class: 'classGatewayClass',
+        children: 'GatewayClass'
+    },
+    {   name: 'Listener sets',
+        isDirectory: true,
+        path: '/network/ListenerSet',
+        layout: 'list',
+        class: 'classListenerSet',
+        categories: [ 'Namespace' ],
+        children: 'ListenerSet'
+    },
+    {   name: 'HTTP routes',
+        isDirectory: true,
+        path: '/network/HTTPRoute',
+        layout: 'list',
+        class: 'classHTTPRoute',
+        categories: [ 'Namespace' ],
+        children: 'HTTPRoute'
+    },
+    {   name: 'gRPC routes',
+        isDirectory: true,
+        path: '/network/GRPCRoute',
+        layout: 'list',
+        class: 'classGRPCRoute',
+        categories: [ 'Namespace' ],
+        children: 'GRPCRoute'
+    },
+    {   name: 'TLS routes',
+        isDirectory: true,
+        path: '/network/TLSRoute',
+        layout: 'list',
+        class: 'classTLSRoute',
+        categories: [ 'Namespace' ],
+        children: 'TLSRoute'
+    },
+    {   name: 'TCP routes',
+        isDirectory: true,
+        path: '/network/TCPRoute',
+        layout: 'list',
+        class: 'classTCPRoute',
+        categories: [ 'Namespace' ],
+        children: 'TCPRoute'
+    },
+    {   name: 'UDP routes',
+        isDirectory: true,
+        path: '/network/UDPRoute',
+        layout: 'list',
+        class: 'classUDPRoute',
+        categories: [ 'Namespace' ],
+        children: 'UDPRoute'
+    },
+    {   name: 'Reference grants',
+        isDirectory: true,
+        path: '/network/ReferenceGrant',
+        layout: 'list',
+        class: 'classReferenceGrant',
+        categories: [ 'Namespace' ],
+        children: 'ReferenceGrant'
+    },
+    {   name: 'Backend TLS policies',
+        isDirectory: true,
+        path: '/network/BackendTLSPolicy',
+        layout: 'list',
+        class: 'classBackendTLSPolicy',
+        categories: [ 'Namespace' ],
+        children: 'BackendTLSPolicy'
+    },
     {   name: 'Network policies',
         isDirectory: true,
         path: '/network/NetworkPolicy',
@@ -484,6 +566,7 @@ spaces.set('classService',
 )
 spaces.set('Service',
     {
+        configurable: true,
         text:'Service name',
         source:'name',
         width:20,
@@ -539,7 +622,7 @@ spaces.set('Service',
                 source: 'clusterIp',
                 format: 'string',
                 width: 10,
-                sortable: false,
+                sortable: true,
                 visible: true
             },
             {
@@ -548,7 +631,7 @@ spaces.set('Service',
                 source: 'ports',
                 format: 'string',
                 width: 10,
-                sortable: false,
+                sortable: true,
                 visible: true
             },
             {
@@ -557,7 +640,7 @@ spaces.set('Service',
                 source: 'externalIp',
                 format: 'string',
                 width: 10,
-                sortable: false,
+                sortable: true,
                 visible: true
             },
             {
@@ -595,6 +678,7 @@ spaces.set('classEndpoints',
 )
 spaces.set('Endpoints',
     {
+        configurable: true,
         text:'Name',
         source:'name',
         width:30,
@@ -635,7 +719,7 @@ spaces.set('Endpoints',
                 source: 'endpoints',
                 format: 'string',
                 width: 45,
-                sortable: false,
+                sortable: true,
                 visible: true
             },
             {
@@ -664,6 +748,7 @@ spaces.set('classIngress',
 )
 spaces.set('Ingress',
     {
+        configurable: true,
         text:'Name',
         source:'name',
         width:25,
@@ -748,6 +833,7 @@ spaces.set('classIngressClass',
 )
 spaces.set('IngressClass',
     {
+        configurable: true,
         text:'Name',
         source:'name',
         width:50,
@@ -800,6 +886,359 @@ spaces.set('IngressClass',
         ]
     }
 )
+// Gateway API ********************************************************
+// A fresh list per space: setLeftItem and the permission wiring write onto these items
+const gatewayApiActions = (): ISpaceMenuItem[] => [
+    {
+        name: 'details',
+        icon: <Info fontSize='small'/>,
+        text: 'Details',
+        permission: true,
+    },
+    {
+        name: 'edit',
+        icon: <Edit fontSize='small'/>,
+        text: 'Edit',
+        permission: true,
+    },
+    {
+        name: 'delete',
+        icon: <Delete fontSize='small'/>,
+        text: 'Delete',
+        multi: true,
+        permission: true,
+    }
+]
+for (const kind of GATEWAY_API_KINDS) {
+    spaces.set('class' + kind,
+        {
+            leftItems: [
+                {
+                    name: 'create',
+                    icon: <Add fontSize='small'/>,
+                    text: 'Create',
+                    permission: true,
+                }
+            ]
+        }
+    )
+}
+spaces.set('GatewayClass',
+    {
+        configurable: true,
+        text:'Name',
+        source:'name',
+        width:30,
+        leftItems: gatewayApiActions(),
+        properties: [
+            {
+                name: 'controller',
+                text: 'Controller',
+                source: 'controller',
+                format: 'string',
+                width: 40,
+                sortable: true,
+                visible: true
+            },
+            {
+                name: 'accepted',
+                text: 'Accepted',
+                source: 'accepted',
+                format: 'string',
+                width: 10,
+                sortable: true,
+                visible: true
+            },
+            {
+                name: 'creationTimestamp',
+                text: 'Age',
+                source: 'creationTimestamp',
+                format: 'age',
+                width: 10,
+                sortable: true,
+                visible: true
+            },
+        ]
+    }
+)
+spaces.set('Gateway',
+    {
+        configurable: true,
+        text:'Name',
+        source:'name',
+        width:20,
+        leftItems: gatewayApiActions(),
+        properties: [
+            {
+                name: 'namespace',
+                text: 'Namespace',
+                source: 'namespace',
+                format: 'string',
+                width: 15,
+                sortable: true,
+                visible: true
+            },
+            {
+                name: 'gatewayClass',
+                text: 'Class',
+                source: 'gatewayClass',
+                format: 'string',
+                width: 15,
+                sortable: true,
+                visible: true
+            },
+            {
+                name: 'addresses',
+                text: 'Addresses',
+                source: 'addresses',
+                format: 'string',
+                width: 15,
+                sortable: true,
+                visible: true
+            },
+            {
+                name: 'listeners',
+                text: 'Listeners',
+                source: 'listeners',
+                format: 'number',
+                width: 10,
+                sortable: true,
+                visible: true
+            },
+            {
+                name: 'programmed',
+                text: 'Programmed',
+                source: 'programmed',
+                format: 'string',
+                width: 10,
+                sortable: true,
+                visible: true
+            },
+            {
+                name: 'creationTimestamp',
+                text: 'Age',
+                source: 'creationTimestamp',
+                format: 'age',
+                width: 10,
+                sortable: true,
+                visible: true
+            },
+        ]
+    }
+)
+// TCPRoute and UDPRoute have no hostnames: they route by port
+const routeSpace = (withHostnames:boolean): ISpace => (
+    {
+        configurable: true,
+        text:'Name',
+        source:'name',
+        width:20,
+        leftItems: gatewayApiActions(),
+        properties: [
+            {
+                name: 'namespace',
+                text: 'Namespace',
+                source: 'namespace',
+                format: 'string',
+                width: 15,
+                sortable: true,
+                visible: true
+            },
+            ...(withHostnames ? [{
+                name: 'hostnames',
+                text: 'Hostnames',
+                source: 'hostnames',
+                format: 'string' as const,
+                width: 25,
+                sortable: true,
+                visible: true
+            }] : []),
+            {
+                name: 'parents',
+                text: 'Parents',
+                source: 'parents',
+                format: 'string',
+                width: 20,
+                sortable: true,
+                visible: true
+            },
+            {
+                name: 'accepted',
+                text: 'Accepted',
+                source: 'accepted',
+                format: 'string',
+                width: 10,
+                sortable: true,
+                visible: true
+            },
+            {
+                name: 'creationTimestamp',
+                text: 'Age',
+                source: 'creationTimestamp',
+                format: 'age',
+                width: 10,
+                sortable: true,
+                visible: true
+            },
+        ]
+    }
+)
+spaces.set('HTTPRoute', routeSpace(true))
+spaces.set('GRPCRoute', routeSpace(true))
+spaces.set('TLSRoute', routeSpace(true))
+spaces.set('TCPRoute', routeSpace(false))
+spaces.set('UDPRoute', routeSpace(false))
+spaces.set('ListenerSet',
+    {
+        configurable: true,
+        text:'Name',
+        source:'name',
+        width:20,
+        leftItems: gatewayApiActions(),
+        properties: [
+            {
+                name: 'namespace',
+                text: 'Namespace',
+                source: 'namespace',
+                format: 'string',
+                width: 15,
+                sortable: true,
+                visible: true
+            },
+            {
+                name: 'parent',
+                text: 'Gateway',
+                source: 'parent',
+                format: 'string',
+                width: 20,
+                sortable: true,
+                visible: true
+            },
+            {
+                name: 'listeners',
+                text: 'Listeners',
+                source: 'listeners',
+                format: 'number',
+                width: 10,
+                sortable: true,
+                visible: true
+            },
+            {
+                name: 'programmed',
+                text: 'Programmed',
+                source: 'programmed',
+                format: 'string',
+                width: 10,
+                sortable: true,
+                visible: true
+            },
+            {
+                name: 'creationTimestamp',
+                text: 'Age',
+                source: 'creationTimestamp',
+                format: 'age',
+                width: 10,
+                sortable: true,
+                visible: true
+            },
+        ]
+    }
+)
+spaces.set('ReferenceGrant',
+    {
+        configurable: true,
+        text:'Name',
+        source:'name',
+        width:20,
+        leftItems: gatewayApiActions(),
+        properties: [
+            {
+                name: 'namespace',
+                text: 'Namespace',
+                source: 'namespace',
+                format: 'string',
+                width: 15,
+                sortable: true,
+                visible: true
+            },
+            {
+                name: 'from',
+                text: 'From',
+                source: 'from',
+                format: 'string',
+                width: 25,
+                sortable: true,
+                visible: true
+            },
+            {
+                name: 'to',
+                text: 'To',
+                source: 'to',
+                format: 'string',
+                width: 25,
+                sortable: true,
+                visible: true
+            },
+            {
+                name: 'creationTimestamp',
+                text: 'Age',
+                source: 'creationTimestamp',
+                format: 'age',
+                width: 10,
+                sortable: true,
+                visible: true
+            },
+        ]
+    }
+)
+spaces.set('BackendTLSPolicy',
+    {
+        configurable: true,
+        text:'Name',
+        source:'name',
+        width:20,
+        leftItems: gatewayApiActions(),
+        properties: [
+            {
+                name: 'namespace',
+                text: 'Namespace',
+                source: 'namespace',
+                format: 'string',
+                width: 15,
+                sortable: true,
+                visible: true
+            },
+            {
+                name: 'targets',
+                text: 'Targets',
+                source: 'targets',
+                format: 'string',
+                width: 30,
+                sortable: true,
+                visible: true
+            },
+            {
+                name: 'hostname',
+                text: 'Hostname',
+                source: 'hostname',
+                format: 'string',
+                width: 20,
+                sortable: true,
+                visible: true
+            },
+            {
+                name: 'creationTimestamp',
+                text: 'Age',
+                source: 'creationTimestamp',
+                format: 'age',
+                width: 10,
+                sortable: true,
+                visible: true
+            },
+        ]
+    }
+)
+
 spaces.set('classNetworkPolicy',
     {
         leftItems: [
@@ -814,6 +1253,7 @@ spaces.set('classNetworkPolicy',
 )
 spaces.set('NetworkPolicy',
     {
+        configurable: true,
         text:'Name',
         source:'name',
         width:40,
@@ -854,7 +1294,7 @@ spaces.set('NetworkPolicy',
                 source: 'policyTypes',
                 format: 'string',
                 width: 15,
-                sortable: false,
+                sortable: true,
                 visible: true
             },
             {
@@ -886,6 +1326,7 @@ spaces.set('classConfigMap',
 
 spaces.set('ConfigMap',
     {
+        configurable: true,
         text:'Config Map name',
         source:'name',
         width:35,
@@ -926,7 +1367,7 @@ spaces.set('ConfigMap',
                 source: 'keys',
                 format: 'string',
                 width: 40,
-                sortable: false,
+                sortable: true,
                 visible: true
             },
             {
@@ -955,6 +1396,7 @@ spaces.set('classSecret',
 )
 spaces.set('Secret',
     {
+        configurable: true,
         text:'Secret name',
         source:'name',
         width:40,
@@ -1004,7 +1446,7 @@ spaces.set('Secret',
                 source: 'keys',
                 format: 'string',
                 width: 15,
-                sortable: false,
+                sortable: true,
                 visible: true
             },
             {
@@ -1033,6 +1475,7 @@ spaces.set('classResourceQuota',
 )
 spaces.set('ResourceQuota',
     {
+        configurable: true,
         text:'Quota name',
         source:'name',
         width:40,
@@ -1093,6 +1536,7 @@ spaces.set('classLimitRange',
 )
 spaces.set('LimitRange',
     {
+        configurable: true,
         text:'Limit name',
         source:'name',
         width:40,
@@ -1153,6 +1597,7 @@ spaces.set('classHorizontalPodAutoscaler',
 )
 spaces.set('HorizontalPodAutoscaler',
     {
+        configurable: true,
         text:'HPA name',
         source:'name',
         width:35,
@@ -1258,6 +1703,7 @@ spaces.set('classPodDisruptionBudget',
 )
 spaces.set('PodDisruptionBudget',
     {
+        configurable: true,
         text:'Name',
         source:'name',
         width:30,
@@ -1354,6 +1800,7 @@ spaces.set('classPriorityClass',
 )
 spaces.set('PriorityClass',
     {
+        configurable: true,
         text:'Name',
         source:'name',
         width:40,
@@ -1423,6 +1870,7 @@ spaces.set('classRuntimeClass',
 )
 spaces.set('RuntimeClass',
     {
+        configurable: true,
         text:'Name',
         source:'name',
         width:40,
@@ -1477,6 +1925,7 @@ spaces.set('classLease',
 )
 spaces.set('Lease',
     {
+        configurable: true,
         text: 'Name',
         source: 'name',
         width: 30,
@@ -1546,6 +1995,7 @@ spaces.set('classValidatingWebhookConfiguration',
 )
 spaces.set('ValidatingWebhookConfiguration',
     {
+        configurable: true,
         text:'Name',
         source:'name',
         width:40,
@@ -1606,6 +2056,7 @@ spaces.set('classMutatingWebhookConfiguration',
 )
 spaces.set('MutatingWebhookConfiguration',
     {
+        configurable: true,
         text:'Name',
         source:'name',
         width:40,
@@ -1668,6 +2119,7 @@ spaces.set('classNamespace',
 )
 spaces.set('Namespace',
     {
+        configurable: true,
         text:'Name',
         source:'name',
         width:40,
@@ -1746,7 +2198,7 @@ spaces.set('Namespace',
                 source: 'labels',
                 format: 'string',
                 width: 30,
-                sortable: false,
+                sortable: true,
                 visible: true
             },
             {
@@ -1775,7 +2227,7 @@ spaces.set('Node',
         text: 'Name',
         source: 'name',
         width: 30,
-        configurable: false,
+        configurable: true,
         leftItems: [
             {
                 name:'details',
@@ -1832,7 +2284,6 @@ spaces.set('Node',
                 source: 'cpu',
                 format: 'string',
                 width: 6,
-                removable: false,
                 sortable: true,
                 visible: true
             },
@@ -1842,7 +2293,6 @@ spaces.set('Node',
                 source: 'memory',
                 format: 'string',
                 width: 10,
-                removable: false,
                 sortable: true,
                 visible: true
             },
@@ -1852,7 +2302,6 @@ spaces.set('Node',
                 source: 'taints',
                 format: 'string',
                 width: 6,
-                removable: false,
                 sortable: true,
                 visible: true
             },
@@ -1862,8 +2311,7 @@ spaces.set('Node',
                 source: 'roles',
                 format: 'string',
                 width: 20,
-                removable: false,
-                sortable: false,
+                sortable: true,
                 visible: true
             },
             {
@@ -1872,7 +2320,6 @@ spaces.set('Node',
                 source: 'version',
                 format: 'string',
                 width: 10,
-                removable: false,
                 sortable: true,
                 visible: true
             },
@@ -1882,7 +2329,6 @@ spaces.set('Node',
                 source: 'conditions',
                 format: 'string',
                 width: 10,
-                removable: false,
                 sortable: true,
                 visible: true
             },
@@ -1908,6 +2354,7 @@ spaces.set('classImage',
 
 spaces.set('Image',
     {
+        configurable: true,
         text: 'Name',
         source: 'name',
         width: 80,
@@ -1957,6 +2404,7 @@ spaces.set('classV1APIResource',
 )
 spaces.set('V1APIResource',
     {
+        configurable: true,
         text:'Name',
         source:'name',
         width:30,
@@ -2014,6 +2462,7 @@ spaces.set('classComponentStatus',
 )
 spaces.set('ComponentStatus',
     {
+        configurable: true,
         text:'Name',
         source:'name',
         width:30,
@@ -2248,6 +2697,7 @@ spaces.set('classDeployment',
 )
 spaces.set('Deployment',
     {
+        configurable: true,
         text:'Name',
         source:'name',
         width:30,
@@ -2356,6 +2806,7 @@ spaces.set('classDaemonSet',
 )
 spaces.set('DaemonSet',
     {
+        configurable: true,
         text:'Name',
         source:'name',
         width:25,
@@ -2456,7 +2907,7 @@ spaces.set('DaemonSet',
                 source: 'nodeSelector',
                 format: 'string',
                 width: 10,
-                sortable: false,
+                sortable: true,
                 visible: true
             },
             {
@@ -2485,6 +2936,7 @@ spaces.set('classReplicaSet',
 )
 spaces.set('ReplicaSet',
     {
+        configurable: true,
         text:'Name',
         source:'name',
         width:30,
@@ -2580,6 +3032,7 @@ spaces.set('classReplicationController',
 )
 spaces.set('ReplicationController',
     {
+        configurable: true,
         text: 'Name',
         source: 'name',
         width: 60,
@@ -2661,6 +3114,7 @@ spaces.set('classStatefulSet',
 )
 spaces.set('StatefulSet',
     {
+        configurable: true,
         text:'Name',
         source:'name',
         width:35,
@@ -2752,6 +3206,7 @@ spaces.set('classJob',
 )
 spaces.set('Job',
     {
+        configurable: true,
         text:'Name',
         source:'name',
         width:35,
@@ -2832,6 +3287,7 @@ spaces.set('classCronJob',
 )
 spaces.set('CronJob',
     {
+        configurable: true,
         text:'Name',
         source:'name',
         width:30,
@@ -2884,7 +3340,7 @@ spaces.set('CronJob',
                 source: 'schedule',
                 format: 'string',
                 width: 10,
-                sortable: false,
+                sortable: true,
                 visible: true
             },
             {
@@ -2960,6 +3416,7 @@ spaces.set('classPersistentVolumeClaim',
 )
 spaces.set('PersistentVolumeClaim',
     {
+        configurable: true,
         text:'Name',
         source:'name',
         width:30,
@@ -3015,7 +3472,7 @@ spaces.set('PersistentVolumeClaim',
                 source: 'pods',
                 format: 'string',
                 width: 20,
-                sortable: true,
+                sortable: false,    // drawn by a function (RFMSetup): the list sorts by data, and it has none
                 visible: true
             },
             {
@@ -3053,6 +3510,7 @@ spaces.set('classPersistentVolume',
 )
 spaces.set('PersistentVolume',
     {
+        configurable: true,
         text: 'Name',
         source: 'name',
         width: 50,
@@ -3131,6 +3589,7 @@ spaces.set('classVolumeAttachment',
 )
 spaces.set('VolumeAttachment',
     {
+        configurable: true,
         text:'Name',
         source:'name',
         width: 35,
@@ -3210,6 +3669,7 @@ spaces.set('classStorageClass',
 )
 spaces.set('StorageClass',
     {
+        configurable: true,
         text:'Name',
         source:'name',
         width:40,
@@ -3279,6 +3739,7 @@ spaces.set('classCSIDriver',
 )
 spaces.set('CSIDriver',
     {
+        configurable: true,
         text:'Name',
         source:'name',
         width:40,
@@ -3334,6 +3795,7 @@ spaces.set('classCSINode',
 )
 spaces.set('CSINode',
     {
+        configurable: true,
         text:'Name',
         source:'name',
         width: 35,
@@ -3380,6 +3842,7 @@ spaces.set('classStorageCapacity',
 )
 spaces.set('CSIStorageCapacity',
     {
+        configurable: true,
         text:'Name',
         source:'name',
         width:40,
@@ -3426,6 +3889,7 @@ spaces.set('classServiceAccount',
 )
 spaces.set('ServiceAccount',
     {
+        configurable: true,
         text:'Name',
         source:'name',
         width:40,
@@ -3483,6 +3947,7 @@ spaces.set('classClusterRole',
 )
 spaces.set('ClusterRole',
     {
+        configurable: true,
         text:'Name',
         source:'name',
         width:40,
@@ -3531,6 +3996,7 @@ spaces.set('classRole',
 )
 spaces.set('Role',
     {
+        configurable: true,
         text:'Name',
         source:'name',
         width:40,
@@ -3588,6 +4054,7 @@ spaces.set('classClusterRoleBinding',
 )
 spaces.set('ClusterRoleBinding',
     {
+        configurable: true,
         text:'Name',
         source:'name',
         width:40,
@@ -3616,7 +4083,7 @@ spaces.set('ClusterRoleBinding',
                 source: 'bindings',
                 format: 'string',
                 width: 50,
-                sortable: false,
+                sortable: true,
                 visible: true
             },
             {
@@ -3645,6 +4112,7 @@ spaces.set('classRoleBinding',
 )
 spaces.set('RoleBinding',
     {
+        configurable: true,
         text:'Name',
         source:'name',
         width:40,
@@ -3682,7 +4150,7 @@ spaces.set('RoleBinding',
                 source: 'bindings',
                 format: 'string',
                 width: 30,
-                sortable: false,
+                sortable: true,
                 visible: true
             },
             {
@@ -3713,6 +4181,7 @@ spaces.set('classCustomResourceDefinition',
 )
 spaces.set('CustomResourceDefinition',
     {
+        configurable: true,
         text:'Name',
         source:'name',
         width:40,
@@ -3790,6 +4259,7 @@ spaces.set('crdGroup',
 )
 spaces.set('crdInstance',
     {
+        configurable: true,
         text:'Name',
         source:'name',
         width:40,
@@ -3855,6 +4325,7 @@ spaces.set('crdInstance',
 
 spaces.set('crdNamespacedInstance',
     {
+        configurable: true,
         text:'Name',
         source:'name',
         width:40,
@@ -3958,5 +4429,13 @@ icons.set('classCustom', { default: <Customize size={'16'}/> } )
 icons.set('classSettings', { default: <Settings size={'16'}/> } )
 
 const actions = new Map()
+
+// every column of every list can be taken away with its 'x' (the header menu brings it back), as Pod always did;
+// the namespace stays, and a column that states 'removable' itself keeps what it states
+for (const space of spaces.values()) {
+    for (const property of space.properties || []) {
+        if (property.removable === undefined) property.removable = property.name !== 'namespace'
+    }
+}
 
 export { spaces, menu, icons, actions }

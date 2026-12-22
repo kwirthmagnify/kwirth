@@ -492,6 +492,8 @@ const MagnifyTabContent: React.FC<IContentProps> = (props:IContentProps) => {
 
         let sections = objectSections.get(f[0].data.origin.kind)!
         if (f[0].path.startsWith('/custom/') && !f[0].path.startsWith('/custom/CustomResourceDefinition/')) sections = objectSections.get('#crdInstance#')!
+        // a kind with no sections of its own yet (Gateway API, until its details are written) shows the generic ones
+        if (!sections) sections = objectSections.get('#crdInstance#')!
 
         let existingWin = magnifyData.windows.find(w => w.selectedFiles.find(x => x.path === f[0].path) && w.class==='ContentDetails')  
         if (existingWin) {

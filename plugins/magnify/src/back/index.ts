@@ -1,7 +1,7 @@
 import { IInstanceConfig, ISignalMessage, IInstanceMessage, AccessKey, accessKeyDeserialize, BackChannelData, EInstanceMessageAction, EInstanceMessageFlow, EInstanceMessageType, ESignalMessageLevel, EClusterType, IExtensionScope} from '@kwirthmagnify/kwirth-common'
 import { IBackChannelRequirements, IChannelInstances } from '@kwirthmagnify/kwirth-common'
 import { EMagnifyScope, MAGNIFY_CLUSTER_SCOPE, MAGNIFY_SCOPES, MAGNIFY_SCOPE_LADDER } from '../common/MagnifyScopes'
-import { allows, canChange, canSee, canSeeAnyOf, filterItems, needsFiltering } from '../common/MagnifyAuth'
+import { allows, canChange, canSee, canSeeAnyOf, filterCrdItems, filterItems, needsFiltering } from '../common/MagnifyAuth'
 import { IBackChannelObject, IChannel, IProvider, IProviderHandle, IProviderSubscriber } from '@kwirthmagnify/kwirth-common-back'
 import { Request, Response } from 'express'
 // Types only: at runtime every Kubernetes client is the core's, reached through clusterInfo.
@@ -1123,6 +1123,20 @@ class MagnifyChannel implements IChannel {
                     version: params[1],
                     plural: params[2]
                 })
+                /*
+                    🔴 Filtered object by object with the key, like every event of these same objects
+                    (processProviderEvent): the CRD is named by the browser, so without this a key that can
+                    only open Magnify read the instances of any CRD it asked for. Kubernetes puts the kind in
+                    every item; an item without it takes the list's ('HTTPRouteList' → 'HTTPRoute') rather
+                    than being lost.
+                */
+                if (Array.isArray(resp?.items)) {
+                    const listKind = typeof resp.kind === 'string' && resp.kind.endsWith('List') ? resp.kind.slice(0, -4) : undefined
+                    for (const item of resp.items) {
+                        if (item && !item.kind && listKind) item.kind = listKind
+                    }
+                    resp = { ...resp, items: filterCrdItems(instance.accessKey, resp.items) }
+                }
                 this.sendDataMessage(webSocket, instance, magnifyMessage.id, EMagnifyCommand.LISTCRD, JSON.stringify(resp))
             })
         }

@@ -1,8 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { AccessKey, buildThinScope } from '@kwirthmagnify/kwirth-common'
-import { allows, canChange, canSee, canSeeAnyOf, needsFiltering } from '../../src/common/MagnifyAuth'
-import { EMagnifyScope, MAGNIFY_HIDE_KINDS } from '../../src/common/MagnifyScopes'
+import { allows, canChange, canSee, canSeeAnyOf, filterCrdItems, needsFiltering } from '../../src/common/MagnifyAuth'
+import { EMagnifyScope, GATEWAY_API_KINDS, MAGNIFY_HIDE_KINDS, MAGNIFY_KINDS } from '../../src/common/MagnifyScopes'
 
 /*
     Who sees what in Magnify. Until this existed the channel read nothing of its key: `cluster` was the
@@ -191,4 +191,69 @@ test('basura: no concede y NO lanza', () => {
     const malo = key(`${EMagnifyScope.READ}:[:::`)
     assert.doesNotThrow(() => canSee(malo, 'Pod', 'pre'))
     assert.equal(canSee(malo, 'Pod', 'pre'), false)
+})
+
+/*
+    Gateway API (PRD D6): los seis kinds del canal estándar son de 'cluster', como IngressClass. Cómo
+    entra el tráfico en el cluster es de la instalación.
+*/
+test('Gateway API: pide cluster para verse y para cambiarse', () => {
+    for (const kind of GATEWAY_API_KINDS) {
+        for (const resources of [`${EMagnifyScope.READ}::::`, `${EMagnifyScope.READ}:pre:::`, `${EMagnifyScope.WRITE}::::`]) {
+            assert.equal(canSee(key(resources), kind, 'pre'), false, `'${resources}' / ${kind}`)
+            assert.equal(canChange(key(resources), kind, 'pre'), false, `'${resources}' / ${kind}`)
+        }
+        assert.equal(canSee(key('cluster::::'), kind, 'pre'), true, kind)
+        assert.equal(canChange(key('cluster::::'), kind, 'pre'), true, kind)
+    }
+})
+
+test('Gateway API: sus kinds son opciones del formulario, y la lista sigue en orden', () => {
+    for (const kind of GATEWAY_API_KINDS) assert.ok(MAGNIFY_KINDS.includes(kind), kind)
+    assert.deepEqual(MAGNIFY_KINDS, [...MAGNIFY_KINDS].sort())
+})
+
+/*
+    🔴 PRD D7. LISTCRD nombra un CRD que elige el navegador: sin este filtro, una clave que solo puede
+    abrir Magnify leía las instancias de cualquier CRD pidiéndolas a mano.
+*/
+const crdItems = () => [
+    { kind: 'HTTPRoute', metadata: { namespace: 'pre', name: 'web' } },
+    { kind: 'GatewayClass', metadata: { name: 'envoy' } },
+    { kind: 'Certificate', metadata: { namespace: 'pre', name: 'c1' } },
+    { kind: 'Certificate', metadata: { namespace: 'pro', name: 'c2' } },
+    { kind: 'ClusterIssuer', metadata: { name: 'letsencrypt' } },
+    { metadata: { namespace: 'pre', name: 'sin-kind' } }
+]
+const names = (items: { metadata?: { name?: string } }[]) => items.map(i => i.metadata?.name)
+
+test('LISTCRD: solo con user no sale nada', () => {
+    assert.deepEqual(filterCrdItems(key(`${EMagnifyScope.USER}::::`), crdItems()), [])
+    assert.deepEqual(filterCrdItems(undefined, crdItems()), [])
+})
+
+test('LISTCRD: read ve las instancias genéricas, pero no Gateway API', () => {
+    assert.deepEqual(names(filterCrdItems(key(`${EMagnifyScope.READ}::::`), crdItems())), ['c1', 'c2', 'letsencrypt'])
+})
+
+test('LISTCRD: read acotado a un namespace ve solo ese, y nada cluster-scoped', () => {
+    assert.deepEqual(names(filterCrdItems(key(`${EMagnifyScope.READ}:pre:::`), crdItems())), ['c1'])
+})
+
+test('LISTCRD: un kind oculto no sale', () => {
+    assert.deepEqual(names(filterCrdItems(key(`${hiding('Certificate')}::::`), crdItems())), ['letsencrypt'])
+})
+
+test('LISTCRD: cluster lo ve todo menos lo que no dice qué es', () => {
+    assert.deepEqual(names(filterCrdItems(key('cluster::::'), crdItems())), ['web', 'envoy', 'c1', 'c2', 'letsencrypt'])
+})
+
+/*
+    Ocultar kinds es cosa del scope fino de READ; Gateway API pide 'cluster', que es ancho y no oculta
+    nada. Como hoy IngressClass o Node: aparecen en el formulario, pero ocultarlos no cambia lo que ve
+    una clave, porque READ no los veía de todos modos.
+*/
+test('Gateway API: ocultarlo en un READ fino no cambia nada, y cluster al lado lo concede', () => {
+    assert.equal(canSee(key(`${hiding('Gateway')}::::`), 'Gateway', 'pre'), false)
+    assert.equal(canSee(key(`cluster,${hiding('Gateway')}::::`), 'Gateway', 'pre'), true)
 })
