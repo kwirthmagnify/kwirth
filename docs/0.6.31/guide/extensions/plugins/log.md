@@ -212,6 +212,8 @@ When a namespace is very chatty and you need lines to read **chronologically acr
 - **Install / remove:** **☰ → Manage extensions → Plugins**. Install the **Log** plugin to make the `log` channel appear in the resource selector; remove it to hide it. See [Extending kwirth](../../admin/08-extending-kwirth) for the manager.
 - **Permissions:** a user needs streaming scopes on the target objects — typically **`view`** and **`stream`** (and **`filter`** to use the filter box). Restrict *which* logs a user can read with the object filters on their [resources](../../admin/04-security-and-permissions). The OpenTelemetry logs need no other scope, and the object filters do **not** limit them: anyone who can start a Log tab sees every OpenTelemetry log kwirth receives, whatever pod it comes from. If some applications' logs must stay private, do not send them to kwirth, or keep them off the OpenTelemetry provider.
 - **OpenTelemetry logs:** install the [OpenTelemetry provider](../providers/otel). It is optional: without it the channel works as always, and the *Include OpenTelemetry logs* switch does nothing.
+- **Kwirth version:** Log 0.3.4 needs **kwirth 0.6.155 or later**, which supplies the address shown in **Settings**.
+- **Magnify:** the Log that Magnify opens on a pod or a controller shows only that object's Kubernetes logs, never OpenTelemetry logs. Those belong to no container, so they would mix in every application's logs.
 
 ## Notes
 

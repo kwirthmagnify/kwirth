@@ -56,6 +56,24 @@ Minor but powerful features:
   - **The desktop app upgrades in place.** From 0.6.149, a new `.deb` or `.msi` of the Tauri build replaces the one installed. ⚠️ Whoever has 0.6.145 or earlier uninstalls it first, this once: each of those releases was a different package, and on Linux the next one failed with *"trying to overwrite '/usr/bin/kwirth-backend'"*. See [Upgrading the desktop app](guide/admin/01-deployment?id=upgrading-the-desktop-app).
   - **Connecting to a cluster no longer flashes a Start screen.** The spinner stays until the channel has started, or until the connection fails, or ten seconds at most.
   - **Another kwirth inside a tab of yours** (plugin Remote 0.1.0). Choose a cluster and the channel **remote**, and the tab is that cluster's kwirth, whole: its menu, its extensions, its users and its channels. One tab per cluster, through the connection the entry already has, direct or by a router, and isolated from yours. It enters with the entry's credential or with a user of that kwirth signed in to from its start dialog. See [Remote](guide/extensions/plugins/remote).
+  - **OpenTelemetry metrics in the Metrics channel** (plugin Metrics 0.2.0). With the OpenTelemetry provider installed, the metrics applications export over OTLP can be drawn next to the cAdvisor ones, whether they come from a pod, a VM or anywhere else.
+    - **Choosing them.** The start dialog, now wider, splits the metrics into two tabs, **Kubernetes (cAdvisor)** and **OpenTelemetry**, each with how many metrics it has (or how many match the filter).
+    - **What is drawn.** A gauge is drawn as its value and a counter as its rate per second. A histogram is offered as its mean, its rate and its p95. Each source is a line: one per service instance.
+    - **Filtering.** The tab gets a bar like Log's, above a dividing line:
+      - **Source** (Kubernetes / OpenTelemetry);
+      - **Namespace**, **Controller** and **Pod**, in cascade, over the cAdvisor series, as far as the view goes;
+      - **Service**, over the OpenTelemetry sources.
+
+      See [Filtering the charts](guide/extensions/plugins/metrics?id=filtering-the-charts).
+    - **The start dialog.** The **Mode** selector is gone: it was always Stream.
+    - **Settings.** A **⋮** menu with **Settings** shows the export variables, including `OTEL_METRIC_EXPORT_INTERVAL=15000`. In full screen, the tab has the common channel bar.
+    - **Limits.** A source that stops exporting stops being drawn. At most 20,000 series are kept in memory.
+    - **Permissions.** As with Log, a key's object filters do not limit the OpenTelemetry metrics.
+    - **Without the provider**, the channel works as before. The Metrics that Magnify opens stays with cAdvisor.
+    - A tab whose drawing cycle failed no longer goes silent until it is restarted.
+
+    See [OpenTelemetry metrics](guide/extensions/plugins/metrics?id=opentelemetry-metrics).
+  - **The OpenTelemetry export address moves to the common packages** (Log 0.3.4, Traces 0.1.3). The address shown in **Settings** is now worked out by the core, the same for Log, Traces and Metrics: `inClusterEndpoint` in `kwirth-common-back` (0.6.23), and `otlpExportVariables` and `otlpExportNote` in `kwirth-common-front` (0.5.103). The Log that Magnify opens no longer mixes in OpenTelemetry logs, which belong to no container: it shows Kubernetes logs only. ⚠️ **Metrics 0.2.0, Log 0.3.4 and Traces 0.1.3 need kwirth 0.6.155 or later.**
   - **Log 0.3.3**: the **Settings** dialog takes the height of its text, so the in-cluster note is no longer cut off.
   - **Log 0.3.2**: **Settings** no longer lists `OTEL_RESOURCE_ATTRIBUTES` with the Kubernetes attributes, which are optional since 0.3.1 (the guide has the `env` block that sends them), and the dialog is sized to its content.
   - **Log 0.3.1: OpenTelemetry and Kubernetes, one, the other or both.** Every OpenTelemetry log reaches the tab, from any pod or from outside the cluster, with or without `k8s.*` attributes (these now only name the line): the objects selected choose the containers streamed, not the OpenTelemetry logs shown. The start dialog gains *Include Kubernetes logs*; with it off no container is streamed and the core's "Container ADDED" notices are hidden. New filters in the bar: **Namespace**, **Controller** (the pod's owner, `Deployment/shop`, read by the back) and **Pod**, in cascade, and **Service** (`service.name`); the **Attribute** filter is gone, and each source's filters are disabled while it is not shown. Counters: **Lines** at the left, then **Info**, **Warning** and **Error**, which add up to it. Note for admins: users' object filters do not limit the OpenTelemetry logs. See [Filtering the lines](guide/extensions/plugins/log?id=filtering-the-lines).

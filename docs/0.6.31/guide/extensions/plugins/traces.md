@@ -2,7 +2,7 @@
 
 > **Type:** Plugin (channel)<br>
 > **Package:** `@kwirthmagnify/kwirth-plugin-traces`<br>
-> **Needs:** the [OpenTelemetry provider](../providers/otel) (`otel`) 0.4.0 or later, installed in the same kwirth.
+> **Needs:** the [OpenTelemetry provider](../providers/otel) (`otel`) 0.4.0 or later, installed in the same kwirth; kwirth 0.6.155 or later (Traces 0.1.3).
 
 ## Overview
 

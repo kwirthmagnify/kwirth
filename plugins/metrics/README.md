@@ -11,11 +11,17 @@ controller's pods, specific pods or a single container — choose the metrics, a
 > in real time, extended with plugins like this one.
 > Website: **https://kwirthmagnify.dev** · Source: **https://github.com/kwirthmagnify/kwirth**
 
+With Kwirth's OpenTelemetry provider installed, it also draws the **metrics your applications export over OTLP**
+(from pods, VMs or anywhere else) in the same tab. Gauges are drawn as their value, counters as a rate per second, and
+histograms as their mean, rate and p95. Each service instance is a line, and they can be filtered by service,
+namespace and pod.
+
 ## What it is for
 
 - **Watching CPU and memory** of a workload while it takes load.
 - **Comparing** several namespaces or pods side by side (*merge*), or seeing them as a single total (*aggregate*).
 - **A quick current value** of a metric, without a full chart.
+- **Seeing what an application does** (requests, latency, queues) next to what it consumes.
 
 It is also the channel Kwirth's **Magnify** opens when you ask for the metrics of a pod or a controller.
 
@@ -23,8 +29,11 @@ It is also the channel Kwirth's **Magnify** opens when you ask for the metrics o
 
 From Kwirth: **☰ → Manage extensions → Plugins**, find **Metrics** in the marketplace and install it.
 
-It needs the cluster's `metrics` provider, which ships with the Kwirth core on Kubernetes: nothing else to
-install. Without a Kubernetes API (ECS, ACI, bare OS) there are no metrics to draw.
+It needs **Kwirth 0.6.155 or later**, and the cluster's `metrics` provider, which ships with the Kwirth core on
+Kubernetes. Without a Kubernetes API (ECS, ACI, bare OS) there are no metrics to draw. The `otel` provider is
+optional: install it for the OpenTelemetry metrics, and point your applications at
+`http://<kwirth>/<rootpath>/provider/otlp` with `OTEL_METRIC_EXPORT_INTERVAL=15000`. The tab's **⋮ → Settings**
+shows the exact variables.
 
 ## Configuration
 
