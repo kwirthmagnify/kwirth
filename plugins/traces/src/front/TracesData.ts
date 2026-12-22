@@ -1,4 +1,4 @@
-import { ITracesSpan } from '../common/TracesTypes'
+import { ITracesExportInfo, ITracesSpan } from '../common/TracesTypes'
 
 // A trace as the front holds it: its spans grouped by traceId as they arrive, batch after batch (validated 2026-12-22).
 export interface ITrace {
@@ -28,6 +28,7 @@ export interface ITracesData {
     frozen: ITrace[]                   // what the screen shows while paused
     frozenIds: Set<string>             // the traces there were when it paused: the rest are 'new' in the counter
     cap: number
+    exportInfo?: ITracesExportInfo     // what the back said about itself on START: where applications must export to
 }
 
 export class TracesData implements ITracesData {
@@ -37,4 +38,5 @@ export class TracesData implements ITracesData {
     frozen: ITrace[] = []
     frozenIds = new Set<string>()
     cap = DEFAULT_TRACE_CAP
+    exportInfo?: ITracesExportInfo
 }

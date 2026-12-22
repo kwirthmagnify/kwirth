@@ -99,8 +99,13 @@ test('a key without the scope is refused before anything is subscribed', async (
 
 test('traces$view, cluster and admin open it', async () => {
     for (const resources of ['traces$view::::', 'cluster::::', 'admin::::']) {
-        const { ok, channel } = await open(resources)
+        const { ok, fake, channel } = await open(resources)
         assert.equal(ok, true, resources)
+        // the START response carries where to export (here, not a pod: no in-cluster address)
+        const signal = fake.sent.at(-1)!
+        assert.equal(signal.action, EInstanceMessageAction.START)
+        assert.equal(signal.level, ESignalMessageLevel.INFO)
+        assert.deepEqual(signal.data, {}, 'ITracesExportInfo, with no inClusterEndpoint outside a pod')
         channel.cleanup()
     }
 })

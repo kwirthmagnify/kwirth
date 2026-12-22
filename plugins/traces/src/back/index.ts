@@ -7,8 +7,10 @@ import {
 import { IBackChannelObject, IChannel } from '@kwirthmagnify/kwirth-common-back'
 import type { IProviderHandle, IProviderSubscriber } from '@kwirthmagnify/kwirth-common-back'
 import { Request, Response } from 'express'
-import { ETracesMessageType, ETracesScope, ITracesBatchMessage, ITracesInstanceConfig, ITracesSpan, TRACES_SCOPES, TRACES_SCOPE_LADDER } from '../common/TracesTypes'
+import type { CoreV1Api } from '@kubernetes/client-node'
+import { ETracesMessageType, ETracesScope, ITracesBatchMessage, ITracesExportInfo, ITracesInstanceConfig, ITracesSpan, TRACES_SCOPES, TRACES_SCOPE_LADDER } from '../common/TracesTypes'
 import { flattenTraceEvent } from './flatten'
+import { inClusterEndpoint } from './exportEndpoint'
 
 const OTEL_PROVIDER = 'otel'
 
@@ -18,6 +20,7 @@ export const BATCH_INTERVAL_MS = 500
 // The slice of the core's ClusterInfo this channel reads. Structural, since a plugin cannot import it.
 interface ITracesClusterInfo {
     getProvider?(providerId: string, consumer: unknown): IProviderHandle | undefined
+    coreApi?: CoreV1Api
 }
 
 /*
@@ -135,8 +138,24 @@ export class TracesChannel implements IChannel {
             this.backChannelObject.logError?.(`Cannot subscribe to the otel provider: ${err instanceof Error ? err.message : String(err)}`)
         })
         this.startTimer()
-        this.sendSignal(webSocket, EInstanceMessageAction.START, ESignalMessageLevel.INFO, instanceConfig.instance, 'Traces started')
+        const exportInfo: ITracesExportInfo = { inClusterEndpoint: await this.getInClusterEndpoint() }
+        this.sendSignal(webSocket, EInstanceMessageAction.START, ESignalMessageLevel.INFO, instanceConfig.instance, 'Traces started', exportInfo)
         return true
+    }
+
+    /*
+        This Kwirth's address inside its cluster, worked out once: the pod and its Service do not change while the back
+        lives. A failure (the API refused, say) is logged and not kept, so the next start tries again.
+    */
+    private inClusterEndpoint?: Promise<string | undefined>
+    private getInClusterEndpoint = async (): Promise<string | undefined> => {
+        this.inClusterEndpoint ??= inClusterEndpoint(this.clusterInfo.coreApi)
+        try { return await this.inClusterEndpoint }
+        catch (err) {
+            this.inClusterEndpoint = undefined
+            this.backChannelObject.logWarning?.(`Cannot work out this Kwirth's in-cluster address: ${err instanceof Error ? err.message : String(err)}`)
+            return undefined
+        }
     }
 
     // What the provider delivers: { last: { event: { space, type, data } } }. Kept until the next batch.
@@ -252,8 +271,8 @@ export class TracesChannel implements IChannel {
         return false
     }
 
-    private sendSignal = (ws: WebSocket, action: EInstanceMessageAction, level: ESignalMessageLevel, instanceId: string, text: string): void => {
-        const msg: ISignalMessage = { action, flow: EInstanceMessageFlow.RESPONSE, channel: 'traces', instance: instanceId, type: EInstanceMessageType.SIGNAL, text, level }
+    private sendSignal = (ws: WebSocket, action: EInstanceMessageAction, level: ESignalMessageLevel, instanceId: string, text: string, data?: ITracesExportInfo): void => {
+        const msg: ISignalMessage = { action, flow: EInstanceMessageFlow.RESPONSE, channel: 'traces', instance: instanceId, type: EInstanceMessageType.SIGNAL, text, level, ...(data ? { data } : {}) }
         try { ws.send(JSON.stringify(msg)) }
         catch { /* the socket is gone: nobody to tell */ }
     }

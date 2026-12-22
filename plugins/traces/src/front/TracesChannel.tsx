@@ -6,7 +6,7 @@ import { TracesIcon } from './icons'
 import { TracesTabContent } from './TracesTabContent'
 import { TracesConfig, TracesInstanceConfig } from './TracesConfig'
 import { ITracesData, TracesData } from './TracesData'
-import { ETracesMessageType, ETracesScope, ITracesBatchMessage, TRACES_SCOPES } from '../common/TracesTypes'
+import { ETracesMessageType, ETracesScope, ITracesBatchMessage, ITracesExportInfo, TRACES_SCOPES } from '../common/TracesTypes'
 import { ingest } from './traceStore'
 
 export class TracesChannel implements IChannel {
@@ -53,6 +53,8 @@ export class TracesChannel implements IChannel {
             }
             if (signal.flow === EInstanceMessageFlow.RESPONSE && signal.action === EInstanceMessageAction.START && signal.instance) {
                 channelObject.instanceId = signal.instance
+                // where to export: worked out by the back, the only one that knows it through a router (Ianus, Bridge)
+                data.exportInfo = signal.data as ITracesExportInfo | undefined
                 return { action: EChannelRefreshAction.REFRESH }
             }
             return { action: EChannelRefreshAction.NONE }

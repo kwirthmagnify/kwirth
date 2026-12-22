@@ -65,6 +65,11 @@ export interface ITracesInstanceConfig {
     services: string[]                 // RF1: empty = every service; it goes to the provider's 'services' whitelist
 }
 
+// What the back says about itself when the channel starts (the data of the START response): where applications must export to.
+export interface ITracesExportInfo {
+    inClusterEndpoint?: string   // http://<service>.<namespace>.svc:<port><rootpath>/provider/otlp; absent when not running as a pod
+}
+
 // ── D9: its own scope ─────────────────────────────────────────────────────────────────────────────────
 
 export enum ETracesScope {

@@ -7,7 +7,8 @@ import {
 import { ChevronRight, ContentCopy, DeleteSweep, Error as ErrorIcon, ExpandMore, Menu as MenuIcon, MoreVert, Pause, PlayArrow, Settings } from '@kwirthmagnify/kwirth-common-front/icons'
 import { version as VERSION } from '../../package.json'
 import { TracesIcon } from './icons'
-import { exportVariables, TracesSettingsDialog } from './TracesSettingsDialog'
+import { TracesSettingsDialog } from './TracesSettingsDialog'
+import { exportNote, exportVariables } from './exportInfo'
 import { ITrace, ITracesData } from './TracesData'
 import { ITracesSpan } from '../common/TracesTypes'
 import { buildWaterfall, formatDuration, matchesFilter, searchTexts, spanDurationMs, spanKindLabel, spanStart, STATUS_ERROR, traceDurationMs, traceRoot } from './traceStore'
@@ -321,7 +322,7 @@ export const TracesTabContent: React.FC<IContentProps> = (props: IContentProps) 
                     </Drawer>
                 )
                 : <Menu anchorEl={menuAnchor} open={Boolean(menuAnchor)} onClose={closeMenu}>{menuItems}</Menu>}
-            {settingsOpen && <TracesSettingsDialog clusterUrl={props.channelObject.clusterUrl} onClose={() => setSettingsOpen(false)} />}
+            {settingsOpen && <TracesSettingsDialog exportInfo={data.exportInfo} clusterUrl={props.channelObject.clusterUrl} onClose={() => setSettingsOpen(false)} />}
             <Divider />
 
             {all.length === 0 ? (
@@ -333,10 +334,10 @@ export const TracesTabContent: React.FC<IContentProps> = (props: IContentProps) 
                         Point the OpenTelemetry exporter of your applications at this Kwirth. Every SDK can do it with <code>http/protobuf</code>; Node.js also with <code>http/json</code>. gRPC (port 4317) is not accepted.
                     </Typography>
                     <Box component='pre' sx={{ fontSize: 12, textAlign: 'left', bgcolor: 'action.hover', p: 1.5, borderRadius: 1, m: 0 }} data-testid='traces-empty-url'>
-                        {exportVariables(props.channelObject.clusterUrl)}
+                        {exportVariables(data.exportInfo, props.channelObject.clusterUrl)}
                     </Box>
-                    <Typography variant='caption' sx={{ color: 'text.secondary', maxWidth: 640 }}>
-                        From inside the cluster, use the address of the Kwirth service instead (its root path included). The OpenTelemetry provider must be installed.
+                    <Typography variant='caption' sx={{ color: 'text.secondary', maxWidth: 640 }} data-testid='traces-empty-note'>
+                        {exportNote(data.exportInfo)}
                     </Typography>
                 </Box>
             ) : (
