@@ -11,7 +11,7 @@ The **OpenTelemetry (OTel)** provider turns kwirth into an **OTLP/HTTP receiver*
 
 - Receive **traces / metrics / logs** from instrumented services directly.
 - See the traces **live**, with their span waterfall, in the **[Traces](../plugins/traces)** channel.
-- See the logs **in the stream of their container**, with their severity, in the **[Log](../plugins/log?id=opentelemetry-logs)** channel.
+- See the logs live, with their severity, next to (or instead of) what the containers print, in the **[Log](../plugins/log?id=opentelemetry-logs)** channel.
 - Feed telemetry into **[Pinocchio](../plugins/pinocchio)** / **[Censor](../plugins/censor)** for AI-powered analysis.
 - Correlate application telemetry with Kubernetes events in real time.
 
