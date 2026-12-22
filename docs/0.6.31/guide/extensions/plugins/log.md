@@ -143,7 +143,7 @@ Both `http/protobuf` and `http/json` are accepted, gzipped or not; gRPC is not. 
 
 ### Settings and full screen
 
-The **⋮** at the right end of the tab's bar opens the menu. **Settings** shows, read-only, the variables an application needs to export its logs to this kwirth, the Kubernetes attributes included, so you can copy them. More settings will go in this dialog.
+The **⋮** at the right end of the tab's bar opens the menu. **Settings** shows, read-only, the variables an application needs to export its logs to this kwirth, so you can copy them. The Kubernetes attributes are not among them, being optional: the `env` block above sends them. More settings will go in this dialog.
 
 ![Log settings](../../../_media/guide/channel-log-settings.png)
 

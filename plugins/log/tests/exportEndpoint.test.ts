@@ -73,9 +73,8 @@ test('front: the back\'s endpoint wins; without it, the browser\'s url; and the 
     assert.equal(exportVariables(info, routed), [
         'OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf',
         'OTEL_EXPORTER_OTLP_ENDPOINT=http://kwirth.tools.svc:3883/kwirth/provider/otlp',
-        'OTEL_SERVICE_NAME=<your-service>',
-        'OTEL_RESOURCE_ATTRIBUTES=k8s.namespace.name=$(K8S_NAMESPACE),k8s.pod.name=$(K8S_POD),k8s.container.name=<container>'
-    ].join('\n'), 'with the k8s attributes a log needs to find its container')
+        'OTEL_SERVICE_NAME=<your-service>'
+    ].join('\n'), 'no k8s attributes: a log reaches the tab without them (D15)')
     assert.match(exportNote(info), /inside its cluster/)
     assert.match(exportNote(info), /ingress/)
     assert.match(exportNote(undefined), /does not run as a pod/)

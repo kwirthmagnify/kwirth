@@ -242,8 +242,9 @@ test('⋮ → Settings shows, read-only, what the applications need to export th
     const variables = page.getByTestId('log-settings-variables')
     await expect(variables).toContainText('OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf')
     await expect(variables).toContainText('/provider/otlp')
-    await expect(variables).toContainText('OTEL_RESOURCE_ATTRIBUTES=k8s.namespace.name=$(K8S_NAMESPACE),k8s.pod.name=$(K8S_POD),k8s.container.name=<container>')
-    await expect(page.getByTestId('log-settings-attributes')).toContainText('downward API')
+    // no Kubernetes attributes: every log reaches the tab without them (D15)
+    await expect(variables).not.toContainText('OTEL_RESOURCE_ATTRIBUTES')
+    await expect(page.getByTestId('log-settings-attributes')).toHaveCount(0)
     await expect(page.getByTestId('log-settings-note')).toContainText('The OpenTelemetry provider must be installed')
     // informative: nothing to edit
     await expect(settings.locator('input, textarea')).toHaveCount(0)

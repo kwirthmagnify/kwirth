@@ -7,8 +7,8 @@ import { ILogExportInfo } from '../common/LogTypes'
     holds is the browser's, and through a router (Ianus, Bridge) it is the router's, where nobody can export. Only
     when the back does not run as a pod (dev) is there nothing better than the browser's url.
 
-    A log reaches a tab by the Kubernetes attributes of its resource (PRD D3), so the variables carry them too: the
-    namespace and the pod from the downward API, the container by its name.
+    No Kubernetes attributes among the variables: every log reaches the tab without them (PRD D15). They are optional,
+    only name the line, and the guide has the env block that sends them.
 */
 
 export const exportEndpoint = (exportInfo: ILogExportInfo | undefined, clusterUrl: string | undefined): string =>
@@ -17,8 +17,7 @@ export const exportEndpoint = (exportInfo: ILogExportInfo | undefined, clusterUr
 export const exportVariables = (exportInfo: ILogExportInfo | undefined, clusterUrl: string | undefined): string =>
     `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
 OTEL_EXPORTER_OTLP_ENDPOINT=${exportEndpoint(exportInfo, clusterUrl)}
-OTEL_SERVICE_NAME=<your-service>
-OTEL_RESOURCE_ATTRIBUTES=k8s.namespace.name=$(K8S_NAMESPACE),k8s.pod.name=$(K8S_POD),k8s.container.name=<container>`
+OTEL_SERVICE_NAME=<your-service>`
 
 export const exportNote = (exportInfo: ILogExportInfo | undefined): string =>
     exportInfo?.inClusterEndpoint

@@ -89,7 +89,7 @@ test('capture: log guide images', async ({ page }) => {
     await page.getByTestId('log-menu').click()
     await page.getByTestId('log-menu-settings').click()
     const settings = page.getByTestId('log-settings')
-    await expect(page.getByTestId('log-settings-variables')).toContainText('OTEL_RESOURCE_ATTRIBUTES')
+    await expect(page.getByTestId('log-settings-variables')).toContainText('OTEL_SERVICE_NAME')
     await settle(page)
     await settings.locator('.MuiDialog-paper').screenshot({ path: `${IMG}/channel-log-settings.png` })
     await settings.getByRole('button', { name: 'CLOSE' }).click()
