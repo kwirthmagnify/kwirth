@@ -53,10 +53,11 @@ test('the catalog lists every offered metric, with kind and unit, and no summary
 })
 
 test('sources: from a pod, from a VM without k8s, and from nothing', () => {
-    assert.deepEqual(sourceOf(events[0].resource), { service: 'checkout', instance: 'checkout-1', namespace: 'shop', pod: 'checkout-7d9f-a', container: 'app' })
+    // the k8s.* attributes only name the instance when service.instance.id is missing: OTLP is not Kubernetes (D3)
+    assert.deepEqual(sourceOf(events[0].resource), { service: 'checkout', instance: 'checkout-1' })
     assert.deepEqual(sourceOf(events[2].resource), { service: 'billing', instance: 'vm-01' })
     assert.deepEqual(sourceOf(events[3].resource), { service: 'unknown_service' })
-    assert.deepEqual(sourceOf({ 'service.name': 's', 'k8s.pod.name': 'p' }), { service: 's', instance: 'p', pod: 'p' })
+    assert.deepEqual(sourceOf({ 'service.name': 's', 'k8s.pod.name': 'p' }), { service: 's', instance: 'p' })
     assert.deepEqual(sourceOf(undefined), { service: 'unknown_service' })
     assert.equal(sourceName({ service: 'billing', instance: 'vm-01' }), 'billing · vm-01')
     assert.equal(sourceName({ service: 'unknown_service' }), 'unknown_service')

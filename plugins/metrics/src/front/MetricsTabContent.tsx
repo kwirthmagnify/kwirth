@@ -1,19 +1,27 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { IMetricsData, EMetricsEventSeverity } from './MetricsData'
-import { Alert, Box, Button, Drawer, IconButton, ListItemIcon, ListItemText, Menu, MenuItem, MenuList, Snackbar, Stack, Typography } from '@mui/material'
+import { Alert, Box, Button, Checkbox, Drawer, IconButton, ListItemIcon, ListItemText, Menu, MenuItem, MenuList, Select, Snackbar, Stack, Typography } from '@mui/material'
 import { BarChart, Menu as MenuIcon, MoreVert, Settings } from '@mui/icons-material'
 import { ChannelAppBar, ChannelNotStarted, IContentProps } from '@kwirthmagnify/kwirth-common-front'
 import { MetricsSettingsDialog } from './MetricsSettingsDialog'
 import { version as VERSION } from '../../package.json'
 import type { MetricDefinition } from '@kwirthmagnify/kwirth-common-front'
 import { IMetricsConfig, IMetricViewConfig, METRICSCOLOURS, MetricsConfig } from './MetricsConfig'
-import { IMetricsAssets, IMetricsInstanceConfig } from '../common/MetricsTypes'
+import { EMetricsSource, IMetricsAssets, IMetricsInstanceConfig } from '../common/MetricsTypes'
 import { isOtlpName, otlpDefinitionOf } from './otlpDefinitions'
-import { NO_VALUE, passesSourceFilters, sourceValuesOf } from './sourceFilter'
+import { passesServiceFilter, servicesOf } from './sourceFilter'
+import { NO_CONTROLLER, controllersHiddenBy, controllersOf, namespacesOf, passesKubeFilters, podsHiddenBy, podsOf } from './kubeFilter'
 import { HiddenValuesSelect } from './HiddenValuesSelect'
 import { Chart, ISample } from './Chart'
 import { EInstanceConfigObject, EInstanceConfigView, EInstanceMessageAction, EInstanceMessageFlow, EInstanceMessageType, IInstanceConfig } from '@kwirthmagnify/kwirth-common'
 import { EMetricsConfigMode } from '../common/MetricsTypes'
+
+// The Source selector, as in Log
+const ALL_SOURCES = Object.values(EMetricsSource)
+const SOURCE_NAMES: Record<EMetricsSource, string> = {
+    [EMetricsSource.KUBERNETES]: 'Kubernetes',
+    [EMetricsSource.OTLP]: 'OpenTelemetry'
+}
 
 const MetricsTabContent: React.FC<IContentProps> = (props:IContentProps) => {
     let metricsConfig:IMetricsConfig = props.channelObject.config
@@ -23,10 +31,12 @@ const MetricsTabContent: React.FC<IContentProps> = (props:IContentProps) => {
     const [refreshTabContent, setRefreshTabContent] = useState(0)
     const metricsBoxRef = useRef<HTMLDivElement | null>(null)
     const [metricsBoxTop, setMetricsBoxTop] = useState(0)
-    // the OTLP sources' filters (D13): the values UNticked, local to the tab
-    const [hiddenServices, setHiddenServices] = useState<string[]>([])
+    // the bar's filters, as in Log, local to the tab: the sources ticked, and the values UNticked of the others
+    const [sourceFilter, setSourceFilter] = useState<EMetricsSource[]>(ALL_SOURCES)
     const [hiddenNamespaces, setHiddenNamespaces] = useState<string[]>([])
+    const [hiddenControllers, setHiddenControllers] = useState<string[]>([])
     const [hiddenPods, setHiddenPods] = useState<string[]>([])
+    const [hiddenServices, setHiddenServices] = useState<string[]>([])
     const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null)
     const [settingsOpen, setSettingsOpen] = useState(false)
 
@@ -121,7 +131,8 @@ const MetricsTabContent: React.FC<IContentProps> = (props:IContentProps) => {
             var ts = new Date(assetMetricsValues.timestamp)
             var timestamp = ts.getHours().toString().padStart(2,'0')+':'+ts.getMinutes().toString().padStart(2,'0')+':'+ts.getSeconds().toString().padStart(2,'0')
             for (var i=0;i<assetMetricsValues.assets.length;i++) {
-                if (!passesSourceFilters(assetMetricsValues.assets[i], hiddenServices, hiddenNamespaces, hiddenPods)) continue
+                if (!passesKubeFilters(assetMetricsValues.assets[i], sourceFilter, hiddenNamespaces, hiddenControllers, hiddenPods)) continue
+                if (!passesServiceFilter(assetMetricsValues.assets[i], hiddenServices)) continue
                 var assetName=assetMetricsValues.assets[i].assetName
                 for (var metrics of assetMetricsValues.assets[i].values) {
                     if (!data.has(assetName)) data.set(assetName, new Map())
@@ -254,21 +265,50 @@ const MetricsTabContent: React.FC<IContentProps> = (props:IContentProps) => {
     )
 
     /*
-        The OTLP sources' filters (D13), only in a tab that draws OTLP metrics, and disabled until a source arrives.
-        They list what the sources received bring; a source without k8s.* attributes is '(none)'.
+        The bar, as in Log (kubeFilter.ts):
+        - Source, Kubernetes / OpenTelemetry: enabled when the tab draws both.
+        - Namespace → Controller → Pod, in cascade, over the cAdvisor series: as far as the view goes, and disabled with
+          Kubernetes unticked or with aggregate (one series adding up several objects).
+        - Service over the OTLP sources, in a tab that draws OTLP metrics. No namespace or pod there: OTLP is not
+          Kubernetes (D3).
     */
-    const otlpWanted = (metricsInstanceConfig?.metrics ?? []).some(isOtlpName)
+    const wanted = metricsInstanceConfig?.metrics ?? []
+    const otlpWanted = wanted.some(isOtlpName)
+    const kubernetesWanted = wanted.some(name => !isOtlpName(name))
     const allAssets: IMetricsAssets[] = metricsData.assetMetricsValues.flatMap(amv => amv.assets)
-    const services = sourceValuesOf(allAssets, 'service')
-    const noneLabel = (v: string) => v === NO_VALUE ? '(none)' : v
-    const sourceFilters = otlpWanted && <>
+    const view = props.channelObject.view
+    const kubernetesShown = kubernetesWanted && sourceFilter.includes(EMetricsSource.KUBERNETES)
+    const otlpShown = otlpWanted && sourceFilter.includes(EMetricsSource.OTLP)
+    const namespaces = namespacesOf(allAssets)
+    const controllers = controllersOf(allAssets, view)
+    const pods = podsOf(allAssets, view)
+    const services = servicesOf(allAssets)
+    const noKube = 'No Kubernetes series to filter'
+    const sourceFilters = <>
+        <Select<EMetricsSource[]> variant='standard' size='small' multiple displayEmpty disabled={!otlpWanted || !kubernetesWanted}
+            value={ALL_SOURCES.filter(s => sourceFilter.includes(s))}
+            onChange={(e) => setSourceFilter(e.target.value as EMetricsSource[])}
+            renderValue={(sel) => sel.length === ALL_SOURCES.length ? 'All sources' : sel.length === 0 ? 'No source' : sel.map(s => SOURCE_NAMES[s]).join(', ')}
+            SelectDisplayProps={{ 'aria-label': 'Source' }} sx={{ width: 130, mr: 1.5 }}>
+            {ALL_SOURCES.map(s => (
+                <MenuItem key={s} value={s} dense>
+                    <Checkbox size='small' checked={sourceFilter.includes(s)} />
+                    <ListItemText primary={SOURCE_NAMES[s]} />
+                </MenuItem>
+            ))}
+        </Select>
+        <HiddenValuesSelect label='Namespace' plural='namespaces' values={namespaces} hidden={hiddenNamespaces} setHidden={setHiddenNamespaces}
+            disabled={!kubernetesShown || namespaces.length === 0} width={120} empty={noKube} />
+        <HiddenValuesSelect label='Controller' plural='controllers' values={controllers} hidden={hiddenControllers} setHidden={setHiddenControllers}
+            disabled={!kubernetesShown || controllers.length === 0} width={120} labelOf={c => c === NO_CONTROLLER ? '(no controller)' : c} empty={noKube}
+            disabledValues={controllersHiddenBy(allAssets, hiddenNamespaces)} />
+        <HiddenValuesSelect label='Pod' plural='pods' values={pods} hidden={hiddenPods} setHidden={setHiddenPods}
+            disabled={!kubernetesShown || pods.length === 0} width={120} empty={noKube}
+            disabledValues={podsHiddenBy(allAssets, hiddenNamespaces, hiddenControllers)} />
+        {otlpWanted &&
             <HiddenValuesSelect label='Service' plural='services' values={services} hidden={hiddenServices} setHidden={setHiddenServices}
-                disabled={services.length === 0} width={130} empty='No OpenTelemetry metrics yet' />
-            <HiddenValuesSelect label='Namespace' plural='namespaces' values={sourceValuesOf(allAssets, 'namespace')} hidden={hiddenNamespaces} setHidden={setHiddenNamespaces}
-                disabled={services.length === 0} width={130} labelOf={noneLabel} empty='No OpenTelemetry metrics yet' />
-            <HiddenValuesSelect label='Pod' plural='pods' values={sourceValuesOf(allAssets, 'pod')} hidden={hiddenPods} setHidden={setHiddenPods}
-                disabled={services.length === 0} width={130} labelOf={noneLabel} empty='No OpenTelemetry metrics yet' />
-        </>
+                disabled={!otlpShown || services.length === 0} width={130} empty='No OpenTelemetry metrics yet' />}
+    </>
 
     return (
         <>
@@ -287,12 +327,12 @@ const MetricsTabContent: React.FC<IContentProps> = (props:IContentProps) => {
                 )
                 : <Menu anchorEl={menuAnchor} open={Boolean(menuAnchor)} onClose={closeMenu}>{menuItems}</Menu>}
             {settingsOpen && <MetricsSettingsDialog exportInfo={metricsData.exportInfo} clusterUrl={props.channelObject.clusterUrl} onClose={() => setSettingsOpen(false)} />}
-            {/* the bar: the OTLP sources' filters (only when the tab draws OTLP metrics) and, in a tab, the ⋮ right of everything */}
-            {(otlpWanted || !fullscreen) &&
-                <Stack direction='row' sx={{ alignItems: 'center', justifyContent: 'flex-end', mx: 2, mt: 1, flexShrink: 0 }}>
-                    {sourceFilters}
-                    {fullscreen ? null : menuButton}
-                </Stack>}
+            {/* the bar: the filters and, in a tab, the ⋮ right of everything; a line under it, from side to side, separates it
+                from the charts */}
+            <Stack direction='row' sx={{ alignItems: 'center', justifyContent: 'flex-end', px: 2, pt: 1, pb: 1, flexShrink: 0, borderBottom: 1, borderColor: 'divider' }}>
+                {sourceFilters}
+                {fullscreen ? null : menuButton}
+            </Stack>
             <Box ref={metricsBoxRef} sx={{ display:'flex', flexDirection:'column', overflowY:'auto', overflowX:'hidden', width:'100%', flexGrow:1, height: `calc(100vh - ${metricsBoxTop}px)`}} data-refresh={refreshTabContent}>
                 {formatMetrics()}
             </Box>

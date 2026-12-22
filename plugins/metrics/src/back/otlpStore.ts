@@ -69,12 +69,6 @@ export const sourceOf = (resource: unknown): IOtlpMetricSource => {
     const source: IOtlpMetricSource = { service: textOf(r['service.name']) ?? UNKNOWN_SERVICE }
     const instance = textOf(r['service.instance.id']) ?? textOf(r['k8s.pod.name']) ?? textOf(r['host.name'])
     if (instance) source.instance = instance
-    const namespace = textOf(r['k8s.namespace.name'])
-    if (namespace) source.namespace = namespace
-    const pod = textOf(r['k8s.pod.name'])
-    if (pod) source.pod = pod
-    const container = textOf(r['k8s.container.name'])
-    if (container) source.container = container
     return source
 }
 

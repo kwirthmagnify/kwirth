@@ -7,9 +7,10 @@ import { IBackChannelObject, IChannel, inClusterEndpoint } from '@kwirthmagnify/
 import type { IProviderHandle, IProviderSubscriber } from '@kwirthmagnify/kwirth-common-back'
 import type { CoreV1Api } from '@kubernetes/client-node'
 import { Request, Response } from 'express'
-import { EMetricsConfigMode, IMetricsAssets, IMetricsExportInfo, IMetricsInstanceConfig, IMetricsMessageResponse, IOtlpMetricInfo } from '../common/MetricsTypes'
+import { EMetricsConfigMode, IMetricsAssets, IMetricsKubeAsset, IMetricsExportInfo, IMetricsInstanceConfig, IMetricsMessageResponse, IOtlpMetricInfo } from '../common/MetricsTypes'
 import { IMetricsCluster, IMetricsNode, IMetricsValue } from './MetricsProviderTypes'
 import { OTLP_PREFIX, OtlpStore } from './otlpStore'
+import { controllerOf } from './controller'
 
 const OTEL_PROVIDER = 'otel'
 const OTLP_SPACE = 'metrics'
@@ -22,10 +23,19 @@ const isOtlpMetric = (metricName: string): boolean => metricName.startsWith(OTLP
 const CLUSTER_ASSET = 'Cluster'
 const isClusterMetric = (metricName: string): boolean => metricName.startsWith('kwirth_cluster_')
 
+// The Kubernetes object of a cAdvisor asset of one controller (withPod false) or of one pod or container (withPod true)
+const kubeOf = (asset: IAssetData, withPod: boolean): IMetricsKubeAsset => {
+    const kube: IMetricsKubeAsset = { namespace: asset.podNamespace }
+    if (asset.podController) kube.controller = asset.podController
+    if (withPod) kube.pod = asset.podName
+    return kube
+}
+
 interface IAssetData {
     podNode: string
     podNamespace: string
     podGroup?: string
+    podController?: string          // '<Kind>/<name>', for the tab's Controller filter (controller.ts)
     podName: string
     containerName: string
 }
@@ -321,6 +331,8 @@ class MetricsChannel implements IChannel {
             else {
                 this.backChannelObject.logInfo?.(`No owner found for ${podName}, assume pod/container without controller`)
             }
+            // as the tab's Controller filter names it, the same as Log's
+            const podController = controllerOf(podResponse)
 
             switch ((instanceConfig.data as IMetricsInstanceConfig).mode) {
                 case EMetricsConfigMode.SNAPSHOT: {
@@ -373,7 +385,7 @@ class MetricsChannel implements IChannel {
                                     paused:false,
                                     timeout,
                                     interval,
-                                    assets:[{podNode, podNamespace, podGroup, podName, containerName}],
+                                    assets:[{podNode, podNamespace, podGroup, podController, podName, containerName}],
                                     instanceConfig: instanceConfig
                                 })
                                 this.instanceCreated(webSocket, instanceConfig)
@@ -381,13 +393,13 @@ class MetricsChannel implements IChannel {
                             }
 
                             if (instanceConfig.view === EInstanceConfigView.CONTAINER) {
-                                instance.assets.push ({podNode, podNamespace, podGroup, podName, containerName})
+                                instance.assets.push ({podNode, podNamespace, podGroup, podController, podName, containerName})
                                 this.sendMetricsDataInstance(webSocket,instanceConfig.instance, true)
                                 return true
                             }
                             else {
                                 if (!instance.assets.find(asset => asset.podName === podName && asset.containerName === containerName)) {
-                                    instance.assets.push ({podNode, podNamespace, podGroup, podName, containerName})
+                                    instance.assets.push ({podNode, podNamespace, podGroup, podController, podName, containerName})
                                     this.sendMetricsDataInstance(webSocket,instanceConfig.instance, true)
                                     return true
                                 }
@@ -403,7 +415,7 @@ class MetricsChannel implements IChannel {
                                 working:false,
                                 paused:false,
                                 timeout,
-                                assets:[{podNode, podNamespace, podGroup, podName, containerName}],
+                                assets:[{podNode, podNamespace, podGroup, podController, podName, containerName}],
                                 instanceConfig: instanceConfig,
                                 interval
                             })
@@ -824,7 +836,7 @@ class MetricsChannel implements IChannel {
                     for (let namespace of namespaces) {
                         let assets = instance.assets.filter(a => a.podNamespace === namespace)
                         let assetMetrics = this.getAssetMetrics(instanceConfig, assets, false)
-                        if (assetMetrics) responseMessage.assets.push(assetMetrics)
+                        if (assetMetrics) responseMessage.assets.push({ ...assetMetrics, kube: { namespace } })
                     }
 
                 }
@@ -839,7 +851,7 @@ class MetricsChannel implements IChannel {
                     for (let groupName of groupNames) {
                         let assets=instance.assets.filter(a => a.podGroup === groupName)
                         let assetMetrics = this.getAssetMetrics(instanceConfig, assets, false)
-                        if (assetMetrics) responseMessage.assets.push(assetMetrics)
+                        if (assetMetrics) responseMessage.assets.push({ ...assetMetrics, kube: kubeOf(assets[0], false) })
                     }
                 }
                 break
@@ -853,7 +865,7 @@ class MetricsChannel implements IChannel {
                     for (var podName of uniquePodNames) {
                         var assets = instance.assets.filter(a => a.podName === podName)
                         var assetMetrics = this.getAssetMetrics(instanceConfig, assets, false)
-                        if (assetMetrics) responseMessage.assets.push(assetMetrics)
+                        if (assetMetrics) responseMessage.assets.push({ ...assetMetrics, kube: kubeOf(assets[0], true) })
                     }
                 }
                 break
@@ -865,7 +877,7 @@ class MetricsChannel implements IChannel {
                 else {
                     for (var asset of instance.assets) {
                         var assetMetrics = this.getAssetMetrics(instanceConfig, [asset], false)
-                        if (assetMetrics) responseMessage.assets.push(assetMetrics)
+                        if (assetMetrics) responseMessage.assets.push({ ...assetMetrics, kube: kubeOf(asset, true) })
                     }
                 }
                 break

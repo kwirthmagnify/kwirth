@@ -42,7 +42,7 @@ const requestRi = (webSocket: WebSocket): Promise<string | undefined> => new Pro
     else webSocket.addEventListener('open', send)
 })
 
-export const loadOtlpCatalog = async (channelObject: IChannelObject): Promise<IOtlpMetricInfo[]> => {
+export const loadOtlpCatalog = async (channelObject: IChannelObject, retried = false): Promise<IOtlpMetricInfo[]> => {
     const data = channelObject.data as IMetricsData
     try {
         if (!data.ri && channelObject.webSocket) data.ri = await requestRi(channelObject.webSocket)
@@ -51,8 +51,11 @@ export const loadOtlpCatalog = async (channelObject: IChannelObject): Promise<IO
             headers: { Authorization: `Bearer ${channelObject.accessString ?? ''}`, 'X-Kwirth-App': 'true' }
         })
         if (!response.ok) {
-            // a back restarted since the ri was asked: another ri next time
-            if (response.status === 404) data.ri = undefined
+            // a back restarted since the ri was asked: its ri is another one, asked again right now (once)
+            if (response.status === 404) {
+                data.ri = undefined
+                if (!retried) return loadOtlpCatalog(channelObject, true)
+            }
             return []
         }
         const catalog = await response.json() as IOtlpMetricInfo[]

@@ -144,7 +144,7 @@ test('the OTLP sources go at the end of the cycle message, even before cAdvisor 
     const message = dataMessages(sent)[0]
     assert.deepEqual(message.assets.map(a => a.assetName), ['checkout · checkout-1'])       // no cAdvisor yet: only the source
     const source = message.assets[0]
-    assert.deepEqual(source.source, { service: 'checkout', instance: 'checkout-1', namespace: 'shop', pod: 'checkout-7d9f-a', container: 'app' })
+    assert.deepEqual(source.source, { service: 'checkout', instance: 'checkout-1' })
     assert.deepEqual(source.values, [{ metricName: 'otlp:queue.size', metricValue: 7.5 }, { metricName: 'otlp:http.server.requests', metricValue: 2 }])
 })
 
@@ -163,7 +163,29 @@ test('with cAdvisor, the pods carry only cAdvisor metrics and the sources come a
     assert.deepEqual(assets.map(a => a.assetName), ['web-1', 'billing', 'checkout'])         // aggregate: one per service
     assert.deepEqual(assets[0].values.map(v => v.metricName), ['kwirth_container_memory_percentage'])
     assert.equal(assets[0].source, undefined)
+    assert.equal(assets[0].kube, undefined)          // aggregate: one series adding up objects, no Kubernetes object of its own
     assert.deepEqual(assets[1].values, [{ metricName: 'otlp:jobs.done', metricValue: 0.4 }])
+})
+
+test('a cAdvisor series of one object carries its Kubernetes object, as far as the view goes; OTLP sources carry none', async () => {
+    const otel: IFakeOtel = { subscribed: [], unsubscribed: 0 }
+    const channel = newChannel(otel)
+    await channel.startChannel()
+    await channel.processProviderEvent('metrics', reading({ [`${NAMESPACE}/web-1/app/container_memory_working_set_bytes`]: 200 }))
+    await channel.processProviderEvent('metrics', reading({ [`${NAMESPACE}/web-1/app/container_memory_working_set_bytes`]: 250 }))
+    deliver(otel)
+    const kubeOfView = async (view: EInstanceConfigView) => {
+        const sent: ISent = { messages: [] }
+        await channel.addObject(fakeSocket(sent), { ...instanceConfig({ metrics: ['kwirth_container_memory_percentage', 'otlp:queue.size'] }), view, instance: `i-${view}` } as IInstanceConfig, NAMESPACE, 'web-1', 'app')
+        return dataMessages(sent)[0].assets.map(a => a.kube)
+    }
+    // the pod's owner is a ReplicaSet without the pod-template-hash label: it stays a ReplicaSet, as in Log
+    const controller = 'ReplicaSet/web-5d8f'
+    assert.deepEqual(await kubeOfView(EInstanceConfigView.POD), [{ namespace: NAMESPACE, controller, pod: 'web-1' }, undefined])
+    assert.deepEqual(await kubeOfView(EInstanceConfigView.CONTAINER), [{ namespace: NAMESPACE, controller, pod: 'web-1' }, undefined])
+    assert.deepEqual(await kubeOfView(EInstanceConfigView.GROUP), [{ namespace: NAMESPACE, controller }, undefined])
+    assert.deepEqual(await kubeOfView(EInstanceConfigView.NAMESPACE), [{ namespace: NAMESPACE }, undefined])
+    channel.cleanup()
 })
 
 test('a new instance is told where to export, in a START response of its own', async () => {

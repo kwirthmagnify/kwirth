@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, FormControl, FormControlLabel, InputLabel, List, ListItem, ListItemButton, ListItemText, ListSubheader, MenuItem, Select, Stack, TextField, Tooltip, Typography} from '@mui/material'
+import { Button, Card, Checkbox, Chip, Dialog, DialogActions, DialogContent, FormControl, FormControlLabel, InputLabel, List, ListItem, ListItemButton, ListItemText, MenuItem, Select, Stack, Tab, Tabs, TextField, Tooltip, Typography} from '@mui/material'
 import { EInstanceConfigView } from '@kwirthmagnify/kwirth-common'
 import { ISetupProps, DialogTitleHelp, docsUrl } from '@kwirthmagnify/kwirth-common-front'
 import type { MetricDefinition } from '@kwirthmagnify/kwirth-common-front'
@@ -14,13 +14,22 @@ const MetricsIcon = <BarChart/>
 
 /*
     The fixed size of the content: the dialog is as big as this, on any screen.
-    CONTENT_WIDTH holds four FIELD_WIDTH fields plus the 3 gaps (8px each) between them.
+    The list column takes what OPTIONS_WIDTH leaves; the options column (drawing options, chart, depth, width,
+    interval) sets the height of the row, and the list fills it.
 */
-const FIELD_WIDTH = 170
-const CONTENT_WIDTH = FIELD_WIDTH * 4 + 3 * 8
-const OPTIONS_WIDTH = 200
-const LIST_HEIGHT = 240
-const CHIPS_HEIGHT = 64
+const CONTENT_WIDTH = 908
+const OPTIONS_WIDTH = 224
+const CARD_PADDING = 12
+const FILTER_HEIGHT = 44
+const TABS_HEIGHT = 48
+const LIST_HEIGHT = 300
+const CHIPS_HEIGHT = 96
+
+// Where the metrics of the list come from (D14): one tab each, with how many there are
+enum EMetricsSetupTab {
+    KUBERNETES = 'kubernetes',
+    OPENTELEMETRY = 'opentelemetry'
+}
 
 const MetricsSetup: React.FC<ISetupProps> = (props:ISetupProps) => {
     let metricsInstanceConfig:MetricsInstanceConfig = props.setupConfig?.channelInstanceConfig || new MetricsInstanceConfig()
@@ -50,7 +59,6 @@ const MetricsSetup: React.FC<ISetupProps> = (props:ISetupProps) => {
     let stack = multiAssets? (merge && (metricsConfig.stack)) : false
 
     const [metricsNames, setMetricsNames] = React.useState<string[]>(metricsInstanceConfig.metrics)
-    const [metricsMode, setMetricsMode] = useState(metricsInstanceConfig.mode)
     const [metricsInterval, setMetricsInterval] = useState(metricsInstanceConfig.interval)
     const [metricsDepth, setMetricsDepth] = useState(metricsConfig.depth)
     const [metricsWidth, setMetricsWidth] = useState(metricsConfig.width)
@@ -59,6 +67,7 @@ const MetricsSetup: React.FC<ISetupProps> = (props:ISetupProps) => {
     const [assetStack, setAssetStack] = React.useState(stack)
     const [chart, setChart] = useState(metricsConfig.chart)
     const [metricsFilter, setMetricsFilter] = useState('')
+    const [tab, setTab] = useState<EMetricsSetupTab>(EMetricsSetupTab.KUBERNETES)
     const setDefaultRef = useRef<HTMLInputElement|null>(null)
 
     // The OTLP metrics the back has seen (D4): what was read last time is shown at once, and read again
@@ -70,7 +79,8 @@ const MetricsSetup: React.FC<ISetupProps> = (props:ISetupProps) => {
     }, [props.channelObject])
 
     /*
-        Two groups (D14): Kubernetes (cAdvisor) and OpenTelemetry. Each metric says where it comes from, so there is no
+        Two tabs (D14): Kubernetes (cAdvisor) and OpenTelemetry, each with how many metrics pass the filter, so it shows
+        at a glance whether there is any OpenTelemetry metric. Each metric says where it comes from, so there is no
         switch: a group with nothing chosen is simply not drawn. A chosen OTLP metric that has left the catalog is still
         listed, so it can be unticked.
     */
@@ -78,6 +88,8 @@ const MetricsSetup: React.FC<ISetupProps> = (props:ISetupProps) => {
     const otlpList = otlpDefinitions(otlpCatalog ?? [])
     for (const name of metricsNames) if (isOtlpName(name) && !otlpList.has(name)) otlpList.set(name, otlpDefinitionOf(name, otlpCatalog)!)
     const otlpNames = Array.from(otlpList.keys()).sort()
+    const cadvisorShown = cadvisorNames.filter(name => name.includes(metricsFilter))
+    const otlpShown = otlpNames.filter(name => name.includes(metricsFilter))
 
     const metricItem = (name: string, label: string, definition: MetricDefinition | undefined) => (
         <ListItem key={name} disablePadding>
@@ -91,7 +103,8 @@ const MetricsSetup: React.FC<ISetupProps> = (props:ISetupProps) => {
     const otlpEmpty = otlpCatalog === undefined ? 'Reading the metrics received...' : 'No OpenTelemetry metrics received'
 
     const ok = () =>{
-        metricsInstanceConfig.mode = metricsMode
+        // always stream: snapshot was never offered (the selector was disabled), so the dialog no longer shows it
+        metricsInstanceConfig.mode = EMetricsConfigMode.STREAM
         metricsInstanceConfig.interval = metricsInterval
         metricsInstanceConfig.aggregate = assetAggregate
         metricsInstanceConfig.metrics = metricsNames
@@ -147,66 +160,30 @@ const MetricsSetup: React.FC<ISetupProps> = (props:ISetupProps) => {
             <Dialog open={true} maxWidth={false}>
                 <DialogTitleHelp section='guide/user/07-everyday-tasks?id=build-a-metrics-view' docsUrl={docsUrl(props.channelObject.clusterUrl, 'core', 'kwirth')}>Configure metrics for {props.channelObject?.view}</DialogTitleHelp>
                 <DialogContent >
-                    <Stack spacing={2} direction={'column'} sx={{ mt:'16px', width: CONTENT_WIDTH }}>
-                        <Stack direction={'row'} spacing={1} >
-                            <FormControl sx={{width: FIELD_WIDTH}}>
-                                <InputLabel>Mode</InputLabel>
-                                <Select value={metricsMode} onChange={(e) => setMetricsMode(e.target.value as EMetricsConfigMode)} variant='standard' disabled>
-                                    <MenuItem value={EMetricsConfigMode.SNAPSHOT}>Snapshot</MenuItem>
-                                    <MenuItem value={EMetricsConfigMode.STREAM}>Stream</MenuItem>
-                                </Select>
-                            </FormControl>
-                            <FormControl variant="standard" sx={{width: FIELD_WIDTH}}>
-                                <InputLabel>Depth</InputLabel>
-                                <Select value={metricsDepth} onChange={(e) => setMetricsDepth(+e.target.value)} variant='standard'>
-                                    <MenuItem value={10}>10</MenuItem>
-                                    <MenuItem value={20}>20</MenuItem>
-                                    <MenuItem value={50}>50</MenuItem>
-                                    <MenuItem value={100}>100</MenuItem>
-                                </Select>
-                            </FormControl>
-                            <FormControl variant="standard" sx={{width: FIELD_WIDTH}}>
-                                <InputLabel>Width</InputLabel>
-                                <Select value={metricsWidth} onChange={(e)=> setMetricsWidth(+e.target.value)} variant='standard'>
-                                    <MenuItem value={1}>1</MenuItem>
-                                    <MenuItem value={2}>2</MenuItem>
-                                    <MenuItem value={3}>3</MenuItem>
-                                    <MenuItem value={4}>4</MenuItem>
-                                    <MenuItem value={5}>5</MenuItem>
-                                    <MenuItem value={6}>6</MenuItem>
-                                </Select>
-                            </FormControl>
-                            <TextField value={metricsInterval} onChange={(e) => setMetricsInterval(+e.target.value)} sx={{width: FIELD_WIDTH}} variant='standard' label='Interval' type='number'></TextField>
-                        </Stack>
-
-                        <TextField value={metricsFilter} onChange={(event) => setMetricsFilter(event.target.value)} sx={{width:'100%'}} variant='standard' label='Filter' autoFocus></TextField>
-
-                        <Stack direction={'row'} spacing={1} sx={{width:'100%', height: LIST_HEIGHT}}>
-                            <Stack direction={'column'} sx={{flex: 1, minWidth: 0, height: '100%'}}>
-                                <List sx={{ width: '100%', height: '100%', overflowY: 'auto' }} subheader={<li />}>
-                                    <li>
-                                        <ul style={{ padding: 0 }}>
-                                            <ListSubheader>Kubernetes (cAdvisor)</ListSubheader>
-                                            { cadvisorNames.filter(name => name.includes(metricsFilter)).map(name => metricItem(name, name, allMetricsList?.get(name))) }
-                                        </ul>
-                                    </li>
-                                    <li>
-                                        <ul style={{ padding: 0 }}>
-                                            <ListSubheader>OpenTelemetry</ListSubheader>
-                                            { otlpNames.length === 0 && <ListItem dense><ListItemText secondary={otlpEmpty} /></ListItem> }
-                                            { otlpNames.filter(name => name.includes(metricsFilter)).map(name => metricItem(name, otlpLabelOf(name), otlpList.get(name))) }
-                                        </ul>
-                                    </li>
+                    <Stack spacing={2} direction={'column'} sx={{ mt:'4px', width: CONTENT_WIDTH }}>
+                        {/* the filter, the tabs and the list in one column; the drawing options beside them, from the filter's height */}
+                        <Stack direction={'row'} spacing={2} sx={{width:'100%', height: FILTER_HEIGHT + TABS_HEIGHT + LIST_HEIGHT + 2 * CARD_PADDING}}>
+                            <Card variant='outlined' sx={{flex: 1, minWidth: 0, height: '100%', p: `${CARD_PADDING}px`, pt: '2px', boxSizing: 'border-box', display: 'flex', flexDirection: 'column'}}>
+                                <TextField value={metricsFilter} onChange={(event) => setMetricsFilter(event.target.value)} sx={{width:'100%', height: FILTER_HEIGHT}} variant='standard' label='Filter' autoFocus></TextField>
+                                <Tabs value={tab} onChange={(_e, value: EMetricsSetupTab) => setTab(value)} variant='fullWidth' sx={{ minHeight: TABS_HEIGHT, borderBottom: 1, borderColor: 'divider' }}>
+                                    <Tab value={EMetricsSetupTab.KUBERNETES} label={`Kubernetes (cAdvisor) · ${cadvisorShown.length}`} data-testid='metrics-setup-tab-kubernetes' />
+                                    <Tab value={EMetricsSetupTab.OPENTELEMETRY} label={`OpenTelemetry · ${otlpCatalog === undefined ? '…' : otlpShown.length}`} data-testid='metrics-setup-tab-opentelemetry' />
+                                </Tabs>
+                                <List sx={{ width: '100%', flex: 1, minHeight: 0, overflowY: 'auto' }} dense>
+                                    { tab === EMetricsSetupTab.KUBERNETES && cadvisorShown.map(name => metricItem(name, name, allMetricsList?.get(name))) }
+                                    { tab === EMetricsSetupTab.OPENTELEMETRY && otlpNames.length === 0 && <ListItem dense><ListItemText secondary={otlpEmpty} /></ListItem> }
+                                    { tab === EMetricsSetupTab.OPENTELEMETRY && otlpShown.map(name => metricItem(name, otlpLabelOf(name), otlpList.get(name))) }
                                 </List>
-                            </Stack>
+                            </Card>
 
-                            <Stack direction={'column'} sx={{width: OPTIONS_WIDTH, flexShrink: 0}} spacing={1}>
-                                <FormControlLabel control={<Checkbox checked={assetAggregate} onChange={(e) => setAssetAggregate(e.target.checked)}/>} disabled={!multiAssets || assetMerge} label='Aggregate' />
-                                <FormControlLabel control={<Checkbox checked={assetMerge} onChange={(e) => setAssetMerge(e.target.checked)}/>} disabled={!multiAssets || assetAggregate} label='Merge' />
-                                <FormControlLabel control={<Checkbox checked={assetStack} onChange={(e) => setAssetStack(e.target.checked)}/>} disabled={!assetMerge || (assetMerge && !('area bar'.includes(chart)))} label='Stack' />
+                            <Card variant='outlined' sx={{width: OPTIONS_WIDTH, flexShrink: 0, height: '100%', p: `${CARD_PADDING}px`, boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 1}}>
+                                {/* everything starts at the card's inner edge: no -11px margin on the labels, no left padding on the boxes */}
+                                <FormControlLabel sx={{ml: 0}} control={<Checkbox sx={{pl: 0}} checked={assetAggregate} onChange={(e) => setAssetAggregate(e.target.checked)}/>} disabled={!multiAssets || assetMerge} label='Aggregate' />
+                                <FormControlLabel sx={{ml: 0}} control={<Checkbox sx={{pl: 0}} checked={assetMerge} onChange={(e) => setAssetMerge(e.target.checked)}/>} disabled={!multiAssets || assetAggregate} label='Merge' />
+                                <FormControlLabel sx={{ml: 0}} control={<Checkbox sx={{pl: 0}} checked={assetStack} onChange={(e) => setAssetStack(e.target.checked)}/>} disabled={!assetMerge || (assetMerge && !('area bar'.includes(chart)))} label='Stack' />
                                 <FormControl variant="standard">
-                                    <InputLabel sx={{ml:1}}>Chart</InputLabel>
-                                    <Select value={chart} onChange={(e) => setChart(e.target.value)} sx={{ml:1}} variant='standard'>
+                                    <InputLabel>Chart</InputLabel>
+                                    <Select value={chart} onChange={(e) => setChart(e.target.value)} variant='standard'>
                                         <MenuItem value={'value'}>Value</MenuItem>
                                         <MenuItem value={'line'}>Line</MenuItem>
                                         <MenuItem value={'area'}>Area</MenuItem>
@@ -215,14 +192,36 @@ const MetricsSetup: React.FC<ISetupProps> = (props:ISetupProps) => {
                                         <MenuItem value={'treemap'}>Treemap</MenuItem>
                                     </Select>
                                 </FormControl>
-
-                            </Stack>
+                                <FormControl variant="standard">
+                                    <InputLabel>Depth</InputLabel>
+                                    <Select value={metricsDepth} onChange={(e) => setMetricsDepth(+e.target.value)} variant='standard'>
+                                        <MenuItem value={10}>10</MenuItem>
+                                        <MenuItem value={20}>20</MenuItem>
+                                        <MenuItem value={50}>50</MenuItem>
+                                        <MenuItem value={100}>100</MenuItem>
+                                    </Select>
+                                </FormControl>
+                                <FormControl variant="standard">
+                                    <InputLabel>Width</InputLabel>
+                                    <Select value={metricsWidth} onChange={(e)=> setMetricsWidth(+e.target.value)} variant='standard'>
+                                        <MenuItem value={1}>1</MenuItem>
+                                        <MenuItem value={2}>2</MenuItem>
+                                        <MenuItem value={3}>3</MenuItem>
+                                        <MenuItem value={4}>4</MenuItem>
+                                        <MenuItem value={5}>5</MenuItem>
+                                        <MenuItem value={6}>6</MenuItem>
+                                    </Select>
+                                </FormControl>
+                                <TextField value={metricsInterval} onChange={(e) => setMetricsInterval(+e.target.value)} variant='standard' label='Interval' type='number'></TextField>
+                            </Card>
                         </Stack>
 
                         {/* useFlexGap: with wrap, Stack's margin-based spacing indents every wrapped line. */}
-                        <Stack direction="row" spacing={1} useFlexGap sx={{width:'100%', flexWrap: 'wrap', alignContent: 'flex-start', height: CHIPS_HEIGHT, overflowY:'auto'}} >
-                            { metricsNames.map((value,index) => <Chip key={index} label={value} onDelete={() => metricsDelete(value)} size="small"/> ) }
-                        </Stack>
+                        <Card variant='outlined' sx={{p: `${CARD_PADDING}px`}}>
+                            <Stack direction="row" spacing={1} useFlexGap sx={{width:'100%', flexWrap: 'wrap', alignContent: 'flex-start', height: CHIPS_HEIGHT, overflowY:'auto'}} >
+                                { metricsNames.map((value,index) => <Chip key={index} label={value} onDelete={() => metricsDelete(value)} size="small"/> ) }
+                            </Stack>
+                        </Card>
 
                     </Stack>
 
