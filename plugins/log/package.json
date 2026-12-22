@@ -3,7 +3,7 @@
   "name": "Log",
   "displayName": "Log",
   "publisher": "@kwirthmagnify",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "tags": [
     "observability",
     "log",
@@ -20,8 +20,8 @@
   },
   "dependencies": {
     "@kwirthmagnify/kwirth-common": "^0.5.100",
-    "@kwirthmagnify/kwirth-common-back": "^0.6.22",
-    "@kwirthmagnify/kwirth-common-front": "^0.5.102"
+    "@kwirthmagnify/kwirth-common-back": "^0.6.23",
+    "@kwirthmagnify/kwirth-common-front": "^0.5.103"
   },
   "devDependencies": {
     "@mui/icons-material": "9.5.0",

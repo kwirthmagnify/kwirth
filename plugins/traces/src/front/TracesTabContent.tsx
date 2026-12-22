@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { IContentProps, ChannelAppBar, ChannelNotStarted, TableToolbar, useStandardTable } from '@kwirthmagnify/kwirth-common-front'
+import { IContentProps, ChannelAppBar, ChannelNotStarted, TableToolbar, useStandardTable, otlpExportNote, otlpExportVariables } from '@kwirthmagnify/kwirth-common-front'
 import {
     Box, Button, Checkbox, Divider, Drawer, FormControlLabel, IconButton, ListItemIcon, ListItemText, Menu, MenuItem, MenuList, Select, Switch, Table, TableBody,
     TableCell, TableContainer, TableHead, TableRow, TextField, Tooltip, Typography
@@ -8,7 +8,6 @@ import { ChevronRight, ContentCopy, DeleteSweep, Error as ErrorIcon, ExpandMore,
 import { version as VERSION } from '../../package.json'
 import { TracesIcon } from './icons'
 import { TracesSettingsDialog } from './TracesSettingsDialog'
-import { exportNote, exportVariables } from './exportInfo'
 import { ITrace, ITracesData } from './TracesData'
 import { ITracesSpan } from '../common/TracesTypes'
 import { buildWaterfall, formatDuration, matchesFilter, searchTexts, spanDurationMs, spanKindLabel, spanStart, STATUS_ERROR, traceDurationMs, traceRoot } from './traceStore'
@@ -334,10 +333,10 @@ export const TracesTabContent: React.FC<IContentProps> = (props: IContentProps) 
                         Point the OpenTelemetry exporter of your applications at this Kwirth. Every SDK can do it with <code>http/protobuf</code>; Node.js also with <code>http/json</code>. gRPC (port 4317) is not accepted.
                     </Typography>
                     <Box component='pre' sx={{ fontSize: 12, textAlign: 'left', bgcolor: 'action.hover', p: 1.5, borderRadius: 1, m: 0 }} data-testid='traces-empty-url'>
-                        {exportVariables(data.exportInfo, props.channelObject.clusterUrl)}
+                        {otlpExportVariables(data.exportInfo?.inClusterEndpoint, props.channelObject.clusterUrl)}
                     </Box>
                     <Typography variant='caption' sx={{ color: 'text.secondary', maxWidth: 640 }} data-testid='traces-empty-note'>
-                        {exportNote(data.exportInfo)}
+                        {otlpExportNote(data.exportInfo?.inClusterEndpoint)}
                     </Typography>
                 </Box>
             ) : (

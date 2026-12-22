@@ -3,7 +3,7 @@ import { EChannelRefreshAction, IChannel, IChannelMessageAction, IChannelObject,
 import { IInstanceMessage, EInstanceMessageAction, EInstanceMessageFlow, EInstanceMessageType, ISignalMessage, ESignalMessageEvent, EInstanceConfigScope, EInstanceConfigView } from '@kwirthmagnify/kwirth-common'
 import { LogIcon, LogSetup } from './LogSetup'
 import { LogData, ILogLine, ILogData } from './LogData'
-import { ILogConfig, LogInstanceConfig, LogConfig } from './LogConfig'
+import { ILogConfig, LogInstanceConfig, LogConfig, externalInstanceConfig } from './LogConfig'
 import { ELogSortOrder, ILogMessage } from './LogTypes'
 import { ELogSource, ILogExportInfo } from '../common/LogTypes'
 import { LogTabContent } from './LogTabContent'
@@ -187,11 +187,12 @@ export class LogChannel implements IChannel {
 
     socketReconnect(_channelObject: IChannelObject): boolean { return false }
 
+    // What an embedder (Magnify) needs to run log inside its own view: without OTLP (see externalInstanceConfig)
     prepareExternalChannel(_view: EInstanceConfigView, _selectedResources: any[], _container: string): { data: any; config: any; instanceConfig: any; formConfig: any } {
         return {
             data: new LogData(),
             config: new LogConfig(),
-            instanceConfig: new LogInstanceConfig(),
+            instanceConfig: externalInstanceConfig(),
             formConfig: {}
         }
     }

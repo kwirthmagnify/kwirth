@@ -1,12 +1,12 @@
 import React from 'react'
 import { Box, Button, Dialog, DialogActions, DialogContent, Typography } from '@mui/material'
-import { DialogTitleHelp, docsUrl } from '@kwirthmagnify/kwirth-common-front'
+import { DialogTitleHelp, docsUrl, otlpExportNote, otlpExportVariables } from '@kwirthmagnify/kwirth-common-front'
 import { ITracesExportInfo } from '../common/TracesTypes'
-import { exportNote, exportVariables } from './exportInfo'
 
 /*
-    The channel's settings, from the ⋮ of its bar. Today only what the applications need to export here, read-only
-    (see exportInfo); whatever setting comes later goes in this same dialog. Fixed size: what does not fit scrolls inside.
+    The channel's settings, from the ⋮ of its bar. Today only what the applications need to export here, read-only,
+    with the texts every OTLP plugin shares (kwirth-common-front); whatever setting comes later goes in this same
+    dialog. Fixed size: what does not fit scrolls inside.
 */
 interface ITracesSettingsDialogProps {
     exportInfo?: ITracesExportInfo
@@ -23,10 +23,10 @@ export const TracesSettingsDialog: React.FC<ITracesSettingsDialogProps> = ({ exp
                 Point the OpenTelemetry exporter of your applications here. Every SDK can do it with <code>http/protobuf</code>; Node.js also with <code>http/json</code>. gRPC (port 4317) is not accepted.
             </Typography>
             <Box component='pre' sx={{ fontSize: 12, bgcolor: 'action.hover', p: 1.5, borderRadius: 1, mt: 1.5, mb: 0, overflowX: 'auto' }} data-testid='traces-settings-variables'>
-                {exportVariables(exportInfo, clusterUrl)}
+                {otlpExportVariables(exportInfo?.inClusterEndpoint, clusterUrl)}
             </Box>
             <Typography variant='caption' component='div' sx={{ color: 'text.secondary', mt: 1.5 }} data-testid='traces-settings-note'>
-                {exportNote(exportInfo)}
+                {otlpExportNote(exportInfo?.inClusterEndpoint)}
             </Typography>
         </DialogContent>
         <DialogActions>

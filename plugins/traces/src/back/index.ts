@@ -4,13 +4,12 @@ import {
     EInstanceMessageAction, EInstanceMessageFlow, ESignalMessageLevel,
     IBackChannelRequirements, IExtensionScope, keyAllows, IChannelInstances
 } from '@kwirthmagnify/kwirth-common'
-import { IBackChannelObject, IChannel } from '@kwirthmagnify/kwirth-common-back'
+import { IBackChannelObject, IChannel, inClusterEndpoint } from '@kwirthmagnify/kwirth-common-back'
 import type { IProviderHandle, IProviderSubscriber } from '@kwirthmagnify/kwirth-common-back'
 import { Request, Response } from 'express'
 import type { CoreV1Api } from '@kubernetes/client-node'
 import { ETracesMessageType, ETracesScope, ITracesBatchMessage, ITracesExportInfo, ITracesInstanceConfig, ITracesSpan, TRACES_SCOPES, TRACES_SCOPE_LADDER } from '../common/TracesTypes'
 import { flattenTraceEvent } from './flatten'
-import { inClusterEndpoint } from './exportEndpoint'
 
 const OTEL_PROVIDER = 'otel'
 
@@ -145,12 +144,16 @@ export class TracesChannel implements IChannel {
 
     /*
         This Kwirth's address inside its cluster, worked out once: the pod and its Service do not change while the back
-        lives. A failure (the API refused, say) is logged and not kept, so the next start tries again.
+        lives. A failure (the API refused, say) is logged and not kept, so the next start tries again. The call is inside
+        the try: on a core older than 0.6.155 the common-back it gets at runtime has no inClusterEndpoint, and a throw
+        out here would be an unhandled rejection (sendExportInfo is not awaited), which takes the core down.
     */
     private inClusterEndpoint?: Promise<string | undefined>
     private getInClusterEndpoint = async (): Promise<string | undefined> => {
-        this.inClusterEndpoint ??= inClusterEndpoint(this.clusterInfo.coreApi)
-        try { return await this.inClusterEndpoint }
+        try {
+            this.inClusterEndpoint ??= inClusterEndpoint(this.clusterInfo.coreApi)
+            return await this.inClusterEndpoint
+        }
         catch (err) {
             this.inClusterEndpoint = undefined
             this.backChannelObject.logWarning?.(`Cannot work out this Kwirth's in-cluster address: ${err instanceof Error ? err.message : String(err)}`)

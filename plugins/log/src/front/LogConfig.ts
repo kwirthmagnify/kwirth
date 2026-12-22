@@ -29,5 +29,16 @@ class LogInstanceConfig implements ILogInstanceConfig {
     kubernetes = true
 }
 
+/*
+    The instance config of a log run inside an embedder (Magnify), without OTLP (otlp-metrics PRD D14): an embedder
+    shows the logs of the Kubernetes objects it opened, and an OTLP line belongs to no container (otlp-logs D15), so
+    with it on every application's lines got mixed into the logs of the pod being looked at.
+*/
+const externalInstanceConfig = (): LogInstanceConfig => {
+    const instanceConfig = new LogInstanceConfig()
+    instanceConfig.otlp = false
+    return instanceConfig
+}
+
 export type { ILogConfig }
-export { LogConfig, LogInstanceConfig }
+export { LogConfig, LogInstanceConfig, externalInstanceConfig }

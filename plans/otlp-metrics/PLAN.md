@@ -23,6 +23,12 @@
 > ⋮ a la derecha de una barra propia (con los filtros si la pestaña pide OTLP), `ChannelAppBar` con drawer y versiones
 > en pantalla completa; `build.mjs`/`watch.mjs` de traces, `resolveJsonModule`, versión 0.2.0. Build limpio (front.js
 > 78 KB). Falta verlo en dev: va con S6, que necesita metrics en `kwirth-dev.json` (reinicia el back).
+> ✅ **S5 hecho en código** (2026-12-22): Log 0.3.4 y Traces 0.1.3 usan `inClusterEndpoint` (common-back) y
+> `otlpExportVariables`/`otlpExportNote` (common-front); sus copias y su test de `exportEndpoint` borrados. En los tres
+> plugins la llamada a `inClusterEndpoint` va dentro del `try`: en un core < 0.6.155 no existe y el throw sería un
+> unhandled rejection que tumba el core. **Los tres piden core ≥ 0.6.155** (guía y changelog). Log: el embebido de
+> Magnify arranca sin OTLP (`externalInstanceConfig`, D14). Harness Log 47/47, Traces 21/21; e2e Log 01 10/10, Traces
+> 12/12. Falta: bbpm de los dos (cuando el usuario lo pida).
 >
 > Cuelga de [PRD.md](PRD.md) (decisiones D1–D13 y todos los tipos de D10, validados el 2026-12-22). Aquí solo el cómo: estado verificado del código, cambios por
 > fichero, streams y pruebas.

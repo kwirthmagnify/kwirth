@@ -1,12 +1,12 @@
 import React from 'react'
 import { Box, Button, Dialog, DialogActions, DialogContent, Typography } from '@mui/material'
-import { DialogTitleHelp, docsUrl } from '@kwirthmagnify/kwirth-common-front'
+import { DialogTitleHelp, docsUrl, otlpExportNote, otlpExportVariables } from '@kwirthmagnify/kwirth-common-front'
 import { ILogExportInfo } from '../common/LogTypes'
-import { exportNote, exportVariables } from './exportInfo'
 
 /*
     The channel's settings, from the ⋮ of its bar. Today only what the applications need to export their logs here,
-    read-only (see exportInfo); whatever setting comes later goes in this same dialog.
+    read-only, with the texts every OTLP plugin shares (kwirth-common-front); whatever setting comes later goes in this
+    same dialog. No Kubernetes attributes among the variables: every log reaches the tab without them (PRD D15).
 
     A fixed width and the height of its text: read-only, nothing appears or disappears while it is open, so there is
     no jump to prevent, and a fixed height would only clip or leave a gap depending on the note's length.
@@ -29,10 +29,10 @@ export const LogSettingsDialog: React.FC<ILogSettingsDialogProps> = ({ exportInf
                 Point the OpenTelemetry exporter of your applications here. Every SDK can do it with <code>http/protobuf</code>; Node.js also with <code>http/json</code>. gRPC (port 4317) is not accepted.
             </Typography>
             <Box component='pre' sx={{ fontSize: 12, bgcolor: 'action.hover', p: 1.5, borderRadius: 1, mt: 1.5, mb: 0, overflowX: 'auto' }} data-testid='log-settings-variables'>
-                {exportVariables(exportInfo, clusterUrl)}
+                {otlpExportVariables(exportInfo?.inClusterEndpoint, clusterUrl)}
             </Box>
             <Typography variant='caption' component='div' sx={{ color: 'text.secondary', mt: 1.5 }} data-testid='log-settings-note'>
-                {exportNote(exportInfo)}
+                {otlpExportNote(exportInfo?.inClusterEndpoint)}
             </Typography>
           </Box>
         </DialogContent>
