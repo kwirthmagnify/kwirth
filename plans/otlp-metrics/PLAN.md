@@ -7,7 +7,13 @@
 > ✅ **S1 hecho** (2026-12-22): tipos de D10 en `src/common/MetricsTypes.ts`; `src/back/otlpStore.ts` (`OtlpStore`:
 > `ingest`, `catalogInfo`, `sweep`, `sourceAssets`); `tests/back/otlpStore.test.ts` (18 casos) contra
 > `tests/fixtures/otel-metric-events.json`, capturados del dist real del provider. Harness 39/39; `otlpStore.ts`
-> 99.69 % líneas / 87.15 % ramas; tsc limpio. Core 0.6.155 publicado por el usuario con los commons. Siguiente: S2.
+> 99.69 % líneas / 87.15 % ramas; tsc limpio. Core 0.6.155 publicado por el usuario con los commons.
+> ✅ **S2 hecho** (2026-12-22): `src/back/index.ts` con `optionalProviders: ['otel']`, una suscripción para todo el
+> canal (al arrancar y, si otel llegó después, al arrancar una pestaña o pedir el catálogo), `sweep` cada 60 s,
+> endpoint `otlpcatalog`, START con `IMetricsExportInfo` y las fuentes al final de `fillData`. Se adelantó de S4 la
+> subida de commons (`common ^0.5.100`, `common-back ^0.6.23`, `common-front ^0.5.103`): S2 los necesita. Arreglado de
+> paso: un ciclo que fallaba dejaba la instancia `working` y muda para siempre. `tests/back/otlpChannel.test.ts`
+> (9 casos); harness 48/48; tsc limpio. Siguiente: S3, tras concretar el Start dialog y revisar Magnify.
 >
 > Cuelga de [PRD.md](PRD.md) (decisiones D1–D13 y todos los tipos de D10, validados el 2026-12-22). Aquí solo el cómo: estado verificado del código, cambios por
 > fichero, streams y pruebas.

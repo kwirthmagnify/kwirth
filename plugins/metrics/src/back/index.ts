@@ -3,10 +3,19 @@ import {
     BackChannelData, EInstanceMessageFlow, EInstanceConfigObject, EInstanceConfigView, EInstanceMessageAction, EInstanceMessageType,
     ESignalMessageLevel, EInstanceMessageChannel, EClusterType, IBackChannelRequirements, IChannelInstances
 } from '@kwirthmagnify/kwirth-common'
-import { IBackChannelObject, IChannel } from '@kwirthmagnify/kwirth-common-back'
+import { IBackChannelObject, IChannel, inClusterEndpoint } from '@kwirthmagnify/kwirth-common-back'
+import type { IProviderHandle, IProviderSubscriber } from '@kwirthmagnify/kwirth-common-back'
+import type { CoreV1Api } from '@kubernetes/client-node'
 import { Request, Response } from 'express'
-import { EMetricsConfigMode, IMetricsAssets, IMetricsInstanceConfig, IMetricsMessageResponse } from '../common/MetricsTypes'
+import { EMetricsConfigMode, IMetricsAssets, IMetricsExportInfo, IMetricsInstanceConfig, IMetricsMessageResponse, IOtlpMetricInfo } from '../common/MetricsTypes'
 import { IMetricsCluster, IMetricsNode, IMetricsValue } from './MetricsProviderTypes'
+import { OTLP_PREFIX, OtlpStore } from './otlpStore'
+
+const OTEL_PROVIDER = 'otel'
+const OTLP_SPACE = 'metrics'
+export const OTLP_CATALOG_ENDPOINT = 'otlpcatalog'
+const OTLP_SWEEP_MS = 60_000
+const isOtlpMetric = (metricName: string): boolean => metricName.startsWith(OTLP_PREFIX)
 
 // The series the cluster metrics travel in. Capitalised on purpose: Kubernetes names are lowercase, so
 // no namespace, controller or pod can be called this and get its series mixed with the cluster's.
@@ -31,30 +40,36 @@ interface IInstance {
     interval: number
 }
 
-// The slice of a pod this channel reads (where it runs and who owns it)
-interface IMetricsPod {
-    metadata?: { ownerReferences?: { controller?: boolean, kind: string, name: string }[] }
-    spec?: { nodeName?: string }
-}
-
 // The slice of clusterInfo this channel reads. Structural, since a plugin cannot import the core's ClusterInfo.
 interface IMetricsClusterInfo {
-    coreApi: { readNamespacedPod(params: { name: string, namespace: string }): Promise<IMetricsPod> }
+    coreApi: CoreV1Api
     addSubscriber(providerId: string, subscriber: unknown, data: unknown): void
     removeSubscriber(providerId: string, subscriber: unknown): void
+    getProvider?(providerId: string, consumer: unknown): IProviderHandle | undefined
+}
+
+// The channel's subscription to the otel provider (plans/otlp-metrics D1): one for the whole channel, not per tab
+interface IOtlpSubscription {
+    handle: IProviderHandle
+    subscriber: IProviderSubscriber
 }
 
 // 'implements IChannel' is what makes the compiler hold this class to the contract: without it, a method
 // the core requires (getInstances, for instance) can be missing and the build still passes.
 class MetricsChannel implements IChannel {
     readonly channelId = 'metrics'
+    // otel is USED, not required (plans/otlp-metrics D1): without it the channel draws cAdvisor's metrics as always
     readonly requirements: IBackChannelRequirements = {
         storage: false,
-        providers: ['metrics']
+        providers: ['metrics'],
+        optionalProviders: [OTEL_PROVIDER]
     }
     clusterInfo: IMetricsClusterInfo
     backChannelObject: IBackChannelObject
     metricsCluster: IMetricsCluster[] = []
+    otlpStore: OtlpStore
+    private otlp?: IOtlpSubscription
+    private otlpSweep?: NodeJS.Timeout
     // list of intervals (and its associated metrics) that produce metrics streams
     webSockets: {
         ws:WebSocket,
@@ -65,6 +80,69 @@ class MetricsChannel implements IChannel {
     constructor (clusterInfo:IMetricsClusterInfo, backChannelObject:IBackChannelObject) {
         this.clusterInfo = clusterInfo
         this.backChannelObject = backChannelObject
+        this.otlpStore = new OtlpStore(message => this.backChannelObject.logWarning?.(message))
+    }
+
+    /*
+        Subscribes the channel to the otel provider if it is here and not subscribed yet. Called on start and again when
+        a tab starts or the Setup asks for the catalog: an otel installed after this channel started is picked up then.
+        Every metric of every application gets in (D3): what a tab draws is chosen when its message is built.
+    */
+    private subscribeOtlp = (): void => {
+        if (this.otlp) return
+        const handle = this.clusterInfo.getProvider?.(OTEL_PROVIDER, this)
+        if (!handle) return
+        const subscriber: IProviderSubscriber = { processProviderEvent: (_id: string, obj: unknown) => this.receiveOtlp(obj) }
+        this.otlp = { handle, subscriber }
+        Promise.resolve(handle.subscribe(subscriber, { spaces: [{ name: OTLP_SPACE, signals: ['metrics'] }] })).catch(err => {
+            this.backChannelObject.logError?.(`Cannot subscribe to the otel provider: ${err instanceof Error ? err.message : String(err)}`)
+            if (this.otlp?.subscriber === subscriber) this.otlp = undefined
+        })
+        this.otlpSweep ??= setInterval(() => this.otlpStore.sweep(Date.now()), OTLP_SWEEP_MS)
+    }
+
+    private unsubscribeOtlp = (): void => {
+        if (this.otlpSweep) clearInterval(this.otlpSweep)
+        this.otlpSweep = undefined
+        if (!this.otlp) return
+        const { handle, subscriber } = this.otlp
+        this.otlp = undefined
+        Promise.resolve(handle.unsubscribe(subscriber)).catch(() => { /* the provider is gone: nothing to undo */ })
+    }
+
+    // What the provider delivers: { last: { event: { space, type, data } } }, data being one export of one resource
+    private receiveOtlp = (obj: unknown): void => {
+        const data = (obj as { last?: { event?: { data?: unknown } } } | undefined)?.last?.event?.data
+        this.otlpStore.ingest(data, Date.now())
+    }
+
+    /*
+        Where the applications must export their metrics, told to a new instance in a START response of its own (the
+        core already sent its 'accepted' one): the tab's Settings shows it (D11). Only the back knows it through a router.
+    */
+    private sendExportInfo = async (webSocket: WebSocket, instanceConfig: IInstanceConfig): Promise<void> => {
+        const exportInfo: IMetricsExportInfo = { inClusterEndpoint: await this.getInClusterEndpoint() }
+        const msg: ISignalMessage = {
+            action: EInstanceMessageAction.START, flow: EInstanceMessageFlow.RESPONSE, level: ESignalMessageLevel.INFO, channel: instanceConfig.channel,
+            instance: instanceConfig.instance, type: EInstanceMessageType.SIGNAL, text: 'Metrics started', data: exportInfo
+        }
+        try { webSocket.send(JSON.stringify(msg)) }
+        catch { /* the socket is gone: nobody to tell */ }
+    }
+
+    /*
+        This Kwirth's address inside its cluster, worked out once: the pod and its Service do not change while the back
+        lives. A failure (the API refused, say) is logged and not kept, so the next start tries again.
+    */
+    private inClusterEndpoint?: Promise<string | undefined>
+    private getInClusterEndpoint = async (): Promise<string | undefined> => {
+        this.inClusterEndpoint ??= inClusterEndpoint(this.clusterInfo.coreApi)
+        try { return await this.inClusterEndpoint }
+        catch (err) {
+            this.inClusterEndpoint = undefined
+            this.backChannelObject.logWarning?.(`Cannot work out this Kwirth's in-cluster address: ${err instanceof Error ? err.message : String(err)}`)
+            return undefined
+        }
     }
 
     getChannelData(): BackChannelData {
@@ -76,7 +154,8 @@ class MetricsChannel implements IChannel {
             reconnectable: true,
             metrics: true,
             sources: [ EClusterType.KUBERNETES ],
-            endpoints: [],
+            // the OTLP metrics seen, for the Setup (D4): asked before the tab starts, so it needs a key, not an instance
+            endpoints: [{ name: OTLP_CATALOG_ENDPOINT, methods: ['GET'], requiresAccessKey: true }],
             websocket: false,
             cluster: false,
             resourced: true
@@ -91,12 +170,14 @@ class MetricsChannel implements IChannel {
 
     startChannel = async () =>  {
         this.clusterInfo.addSubscriber('metrics', this, {})
+        this.subscribeOtlp()
     }
 
     // Called by the core before replacing this instance (hot reload) or uninstalling the plugin: drop the
-    // provider subscription and every running interval, so the old instance does not keep working.
+    // provider subscriptions and every running interval, so the old instance does not keep working.
     cleanup = (): void => {
         try { this.clusterInfo.removeSubscriber('metrics', this) } catch { /* provider already gone */ }
+        this.unsubscribeOtlp()
         for (const socket of this.webSockets) {
             for (const instance of socket.instances) {
                 if (instance.timeout) clearInterval(instance.timeout)
@@ -117,7 +198,18 @@ class MetricsChannel implements IChannel {
         }
     }
 
-    async endpointRequest(_endpoint:string, _req:Request, _res:Response) : Promise<void> {
+    /*
+        The catalog (D4): every OTLP metric seen, not cut down by the key's object filters (PRD §9, as Log does with
+        OTLP logs: an application's metrics belong to no Kubernetes object). Without otel, an empty list.
+    */
+    async endpointRequest(endpoint:string, req:Request, res:Response) : Promise<void> {
+        if (endpoint !== OTLP_CATALOG_ENDPOINT || req.method !== 'GET') {
+            res.status(404).send()
+            return
+        }
+        this.subscribeOtlp()
+        const catalog: IOtlpMetricInfo[] = this.otlp ? this.otlpStore.catalogInfo() : []
+        res.status(200).json(catalog)
     }
 
     async websocketRequest(_newWebSocket:WebSocket) : Promise<void> {
@@ -280,7 +372,7 @@ class MetricsChannel implements IChannel {
                                     assets:[{podNode, podNamespace, podGroup, podName, containerName}],
                                     instanceConfig: instanceConfig
                                 })
-                                this.sendMetricsDataInstance(webSocket,instanceConfig.instance, true)
+                                this.instanceCreated(webSocket, instanceConfig)
                                 return true
                             }
 
@@ -311,7 +403,7 @@ class MetricsChannel implements IChannel {
                                 instanceConfig: instanceConfig,
                                 interval
                             })
-                            this.sendMetricsDataInstance(webSocket,instanceConfig.instance, true)
+                            this.instanceCreated(webSocket, instanceConfig)
                             return true
                         }
                     }
@@ -331,6 +423,13 @@ class MetricsChannel implements IChannel {
             this.backChannelObject.logError?.(err)
             return false
         }
+    }
+
+    // A new stream instance: the otel subscription (in case otel came after the channel), its Settings info, its first sample
+    private instanceCreated = (webSocket: WebSocket, instanceConfig: IInstanceConfig): void => {
+        this.subscribeOtlp()
+        void this.sendExportInfo(webSocket, instanceConfig)
+        this.sendMetricsDataInstance(webSocket, instanceConfig.instance, true)
     }
 
     deleteObject = async (webSocket:WebSocket, instanceConfig:IInstanceConfig, podNamespace:string, podName:string, containerName:string) : Promise<boolean> => {
@@ -532,8 +631,9 @@ class MetricsChannel implements IChannel {
         }
 
         for (let metricName of (instanceConfig.data as IMetricsInstanceConfig).metrics) {
-            // cluster metrics belong to no asset: they travel in their own series (see getClusterMetrics)
-            if (isClusterMetric(metricName)) continue
+            // cluster metrics belong to no asset: they travel in their own series (see getClusterMetrics); OTLP
+            // metrics neither: they go in their sources' series (see fillData)
+            if (isClusterMetric(metricName) || isOtlpMetric(metricName)) continue
 
             let sourceMetricName = metricName
             if (metricName === 'kwirth_container_memory_percentage') sourceMetricName = 'container_memory_working_set_bytes'
@@ -768,10 +868,17 @@ class MetricsChannel implements IChannel {
             default:
                 this.backChannelObject.logWarning?.(`Invalid view:` + instanceConfig.view)
         }
-        // an asset left with no values (only cluster metrics were asked for) is not sent
+        // an asset left with no values (only cluster or OTLP metrics were asked for) is not sent
         responseMessage.assets = responseMessage.assets.filter(asset => asset.values.length > 0)
         const clusterMetrics = this.getClusterMetrics(instanceConfig)
         if (clusterMetrics) responseMessage.assets.push(clusterMetrics)
+        /*
+            The OTLP sources, at the end of the SAME message (snapshot mode replaces the message, it does not add to it).
+            They do not depend on cAdvisor having two readings, nor on the view: OTLP is not Kubernetes (D3).
+        */
+        const config = instanceConfig.data as IMetricsInstanceConfig | undefined
+        const otlpMetrics = (config?.metrics ?? []).filter(isOtlpMetric)
+        if (otlpMetrics.length > 0) responseMessage.assets.push(...this.otlpStore.sourceAssets(otlpMetrics, Boolean(config?.aggregate), Date.now()))
     }
 
     sendMetricsDataInstance = (webSocket:WebSocket, instanceId:string, initial:boolean): void => {
@@ -828,12 +935,15 @@ class MetricsChannel implements IChannel {
                     this.backChannelObject.logInfo?.('Socket error, we should forget interval')
                 }
             }
-            instance.working=false
         }
         catch (err) {
             this.sendChannelSignal(webSocket, ESignalMessageLevel.WARNING, `Cannot read metrics for instance ${instanceId}`, instanceConfig)
             this.backChannelObject.logError?.('Error reading metrics')
             this.backChannelObject.logError?.(err)
+        }
+        finally {
+            // it used to be reset only on success: one failed cycle left the instance 'working' and silent for good
+            instance.working=false
         }
     }
 
