@@ -29,6 +29,13 @@
 > unhandled rejection que tumba el core. **Los tres piden core ≥ 0.6.155** (guía y changelog). Log: el embebido de
 > Magnify arranca sin OTLP (`externalInstanceConfig`, D14). Harness Log 47/47, Traces 21/21; e2e Log 01 10/10, Traces
 > 12/12. Falta: bbpm de los dos (cuando el usuario lo pida).
+> ✅ **S6 hecho** (2026-12-22): `e2e/tests/04-otlp.spec.ts` (5/5), con metrics en `kwirth-dev.json`. Un exportador
+> OTLP/HTTP JSON de fondo (nombres con el id de la ejecución) manda gauge, counter e histograma desde dos fuentes: un
+> pod (`k8s.*`) y una VM (solo `host.name`). Valida el Setup en dos grupos, los valores exactos (gauge 7.5 y 3,
+> counter 2, avg 0.2, rate 0.4, p95 0.46), la VM como fuente, los filtros Service/Namespace/Pod, Settings y Stop. El
+> título de la tarjeta OTLP pasa a `OTLP · <nombre>` (`Chart.tsx`). Regresión 01–03 en verde (10/10): sus clics en
+> `Start` van ahora al `menuitem`, porque `ChannelNotStarted` de common-front ya trae un botón Start propio. La
+> caducidad y el agregado de dos instancias quedan cubiertos por el harness, no por el e2e.
 >
 > Cuelga de [PRD.md](PRD.md) (decisiones D1–D13 y todos los tipos de D10, validados el 2026-12-22). Aquí solo el cómo: estado verificado del código, cambios por
 > fichero, streams y pruebas.
