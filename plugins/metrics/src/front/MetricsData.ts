@@ -1,5 +1,5 @@
 import { IInstanceMessage } from "@kwirthmagnify/kwirth-common"
-import { IMetricsAssets } from "../common/MetricsTypes"
+import { IMetricsAssets, IMetricsExportInfo, IOtlpMetricInfo } from "../common/MetricsTypes"
 
 export enum EMetricsEventSeverity {
     INFO = 'info',
@@ -17,6 +17,9 @@ export interface IMetricsData {
     events: { severity:EMetricsEventSeverity, text:string }[]
     paused:boolean
     started:boolean
+    ri?: string                         // the back's running instance id, asked over the socket: the catalog's url needs it (D4)
+    otlpCatalog?: IOtlpMetricInfo[]     // the OTLP metrics the back has seen, read when the Setup opens
+    exportInfo?: IMetricsExportInfo     // where the applications export (Settings, D11), sent by the back on START
 }
 
 export class MetricsData implements IMetricsData{
@@ -24,4 +27,7 @@ export class MetricsData implements IMetricsData{
     events = []
     paused = false
     started = false
+    ri?: string
+    otlpCatalog?: IOtlpMetricInfo[]
+    exportInfo?: IMetricsExportInfo
 }

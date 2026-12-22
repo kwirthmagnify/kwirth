@@ -1,10 +1,14 @@
-import React, { useRef, useState } from 'react'
-import { Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, FormControl, FormControlLabel, InputLabel, List, ListItem, ListItemButton, ListItemText, MenuItem, Select, Stack, TextField, Tooltip, Typography} from '@mui/material'
+import React, { useEffect, useRef, useState } from 'react'
+import { Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, FormControl, FormControlLabel, InputLabel, List, ListItem, ListItemButton, ListItemText, ListSubheader, MenuItem, Select, Stack, TextField, Tooltip, Typography} from '@mui/material'
 import { EInstanceConfigView } from '@kwirthmagnify/kwirth-common'
 import { ISetupProps, DialogTitleHelp, docsUrl } from '@kwirthmagnify/kwirth-common-front'
+import type { MetricDefinition } from '@kwirthmagnify/kwirth-common-front'
 import { BarChart } from '@mui/icons-material'
 import { MetricsInstanceConfig, MetricsConfig } from './MetricsConfig'
-import { EMetricsConfigMode } from '../common/MetricsTypes'
+import { EMetricsConfigMode, IOtlpMetricInfo } from '../common/MetricsTypes'
+import { IMetricsData } from './MetricsData'
+import { loadOtlpCatalog } from './otlpCatalog'
+import { isOtlpName, otlpDefinitionOf, otlpDefinitions, otlpLabelOf } from './otlpDefinitions'
 
 const MetricsIcon = <BarChart/>
 
@@ -56,6 +60,35 @@ const MetricsSetup: React.FC<ISetupProps> = (props:ISetupProps) => {
     const [chart, setChart] = useState(metricsConfig.chart)
     const [metricsFilter, setMetricsFilter] = useState('')
     const setDefaultRef = useRef<HTMLInputElement|null>(null)
+
+    // The OTLP metrics the back has seen (D4): what was read last time is shown at once, and read again
+    const [otlpCatalog, setOtlpCatalog] = useState<IOtlpMetricInfo[] | undefined>((props.channelObject.data as IMetricsData | undefined)?.otlpCatalog)
+    useEffect(() => {
+        let alive = true
+        loadOtlpCatalog(props.channelObject).then(catalog => { if (alive) setOtlpCatalog(catalog) })
+        return () => { alive = false }
+    }, [props.channelObject])
+
+    /*
+        Two groups (D14): Kubernetes (cAdvisor) and OpenTelemetry. Each metric says where it comes from, so there is no
+        switch: a group with nothing chosen is simply not drawn. A chosen OTLP metric that has left the catalog is still
+        listed, so it can be unticked.
+    */
+    const cadvisorNames = allMetricsList ? Array.from(allMetricsList.keys()).filter(name => name.startsWith('container_') || name.startsWith('kwirth_')) : []
+    const otlpList = otlpDefinitions(otlpCatalog ?? [])
+    for (const name of metricsNames) if (isOtlpName(name) && !otlpList.has(name)) otlpList.set(name, otlpDefinitionOf(name, otlpCatalog)!)
+    const otlpNames = Array.from(otlpList.keys()).sort()
+
+    const metricItem = (name: string, label: string, definition: MetricDefinition | undefined) => (
+        <ListItem key={name} disablePadding>
+            <ListItemButton onClick={() => metricAddOrRemove(name)} dense>
+                <Tooltip title={<><Typography sx={{ fontSize: 12 }}><b>{definition?.type}</b></Typography><Typography sx={{ fontSize: 12 }}>{definition?.help}</Typography></>} placement="bottom-start" enterDelay={750}>
+                    <ListItemText primary={label} sx={{color:metricsNames.includes(name)?'text.primary':'text.secondary'}} />
+                </Tooltip>
+            </ListItemButton>
+        </ListItem>
+    )
+    const otlpEmpty = otlpCatalog === undefined ? 'Reading the metrics received...' : 'No OpenTelemetry metrics received'
 
     const ok = () =>{
         metricsInstanceConfig.mode = metricsMode
@@ -150,27 +183,20 @@ const MetricsSetup: React.FC<ISetupProps> = (props:ISetupProps) => {
 
                         <Stack direction={'row'} spacing={1} sx={{width:'100%', height: LIST_HEIGHT}}>
                             <Stack direction={'column'} sx={{flex: 1, minWidth: 0, height: '100%'}}>
-                                <List sx={{ width: '100%', height: '100%', overflowY: 'auto' }}>
-                                    { allMetricsList && Array.from(allMetricsList.keys()).map((value, index) => {
-                                        if (value.includes(metricsFilter) && (value.startsWith('container_') || value.startsWith('kwirth_'))) {
-                                            return (
-                                                <ListItem key={index} disablePadding>
-                                                    <ListItemButton onClick={() => metricAddOrRemove(value)} dense>
-                                                        <Tooltip title={<><Typography sx={{
-                                                            fontSize: 12
-                                                        }}><b>{allMetricsList && allMetricsList.get(value)?.type}</b></Typography><Typography sx={{
-                                                            fontSize: 12
-                                                        }}>{allMetricsList && allMetricsList.get(value)?.help}</Typography></>} placement="bottom-start" enterDelay={750}>
-                                                            <ListItemText primary={value} sx={{color:metricsNames.includes(value)?'text.primary':'text.secondary'}} />
-                                                        </Tooltip>
-                                                    </ListItemButton>
-                                                </ListItem>
-                                            );
-                                        }
-                                        else {
-                                            return <React.Fragment key={index} />
-                                        }
-                                    })}
+                                <List sx={{ width: '100%', height: '100%', overflowY: 'auto' }} subheader={<li />}>
+                                    <li>
+                                        <ul style={{ padding: 0 }}>
+                                            <ListSubheader>Kubernetes (cAdvisor)</ListSubheader>
+                                            { cadvisorNames.filter(name => name.includes(metricsFilter)).map(name => metricItem(name, name, allMetricsList?.get(name))) }
+                                        </ul>
+                                    </li>
+                                    <li>
+                                        <ul style={{ padding: 0 }}>
+                                            <ListSubheader>OpenTelemetry</ListSubheader>
+                                            { otlpNames.length === 0 && <ListItem dense><ListItemText secondary={otlpEmpty} /></ListItem> }
+                                            { otlpNames.filter(name => name.includes(metricsFilter)).map(name => metricItem(name, otlpLabelOf(name), otlpList.get(name))) }
+                                        </ul>
+                                    </li>
                                 </List>
                             </Stack>
 

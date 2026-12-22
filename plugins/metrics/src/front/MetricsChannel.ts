@@ -6,7 +6,7 @@ import { MetricsTabContent } from './MetricsTabContent'
 import { MetricsData, IAssetMetricsValues, EMetricsEventSeverity, IMetricsData } from './MetricsData'
 import { IMetricsConfig, MetricsInstanceConfig, MetricsConfig } from './MetricsConfig'
 import { EChartType } from './MenuChart'
-import { EMetricsConfigMode, IMetricsInstanceConfig } from '../common/MetricsTypes'
+import { EMetricsConfigMode, IMetricsExportInfo, IMetricsInstanceConfig } from '../common/MetricsTypes'
 
 export class MetricsChannel implements IChannel {
     private setupVisible = false
@@ -65,6 +65,13 @@ export class MetricsChannel implements IChannel {
                 let instanceMessage:IInstanceMessage = JSON.parse(wsEvent.data)
                 if (instanceMessage.flow === EInstanceMessageFlow.RESPONSE && instanceMessage.action === EInstanceMessageAction.START) {
                     channelObject.instanceId = instanceMessage.instance
+                    // the back's own START response carries where to export (D11); the core's 'accepted' one, nothing
+                    const exportInfo = (JSON.parse(wsEvent.data) as ISignalMessage).data as IMetricsExportInfo | undefined
+                    if (exportInfo) metricsData.exportInfo = exportInfo
+                }
+                else if (instanceMessage.flow === EInstanceMessageFlow.RESPONSE && instanceMessage.action === EInstanceMessageAction.RI) {
+                    const ri = (JSON.parse(wsEvent.data) as ISignalMessage).data
+                    if (typeof ri === 'string') metricsData.ri = ri
                 }
                 else {
                     let signalMessage:ISignalMessage = JSON.parse(wsEvent.data)

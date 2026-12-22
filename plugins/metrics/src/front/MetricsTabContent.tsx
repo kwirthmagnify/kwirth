@@ -3,8 +3,12 @@ import { IMetricsData, EMetricsEventSeverity } from './MetricsData'
 import { Alert, Box, Button, Snackbar, Stack, Typography } from '@mui/material'
 import { BarChart } from '@mui/icons-material'
 import { ChannelNotStarted, IContentProps } from '@kwirthmagnify/kwirth-common-front'
+import type { MetricDefinition } from '@kwirthmagnify/kwirth-common-front'
 import { IMetricsConfig, IMetricViewConfig, METRICSCOLOURS, MetricsConfig } from './MetricsConfig'
-import { IMetricsInstanceConfig } from '../common/MetricsTypes'
+import { IMetricsAssets, IMetricsInstanceConfig } from '../common/MetricsTypes'
+import { isOtlpName, otlpDefinitionOf } from './otlpDefinitions'
+import { NO_VALUE, passesSourceFilters, sourceValuesOf } from './sourceFilter'
+import { HiddenValuesSelect } from './HiddenValuesSelect'
 import { Chart, ISample } from './Chart'
 import { EInstanceConfigObject, EInstanceConfigView, EInstanceMessageAction, EInstanceMessageFlow, EInstanceMessageType, IInstanceConfig } from '@kwirthmagnify/kwirth-common'
 import { EMetricsConfigMode } from '../common/MetricsTypes'
@@ -17,6 +21,14 @@ const MetricsTabContent: React.FC<IContentProps> = (props:IContentProps) => {
     const [refreshTabContent, setRefreshTabContent] = useState(0)
     const metricsBoxRef = useRef<HTMLDivElement | null>(null)
     const [metricsBoxTop, setMetricsBoxTop] = useState(0)
+    // the OTLP sources' filters (D13): the values UNticked, local to the tab
+    const [hiddenServices, setHiddenServices] = useState<string[]>([])
+    const [hiddenNamespaces, setHiddenNamespaces] = useState<string[]>([])
+    const [hiddenPods, setHiddenPods] = useState<string[]>([])
+
+    // cAdvisor's from the core's list; an OTLP one from the catalog, or from its name if it has left it (D8)
+    const definitionOf = (metric: string): MetricDefinition | undefined =>
+        props.channelObject.metricsList?.get(metric) ?? otlpDefinitionOf(metric, metricsData?.otlpCatalog)
 
     useEffect(() => {
         if (metricsBoxRef.current) setMetricsBoxTop(metricsBoxRef.current.getBoundingClientRect().top)
@@ -105,6 +117,7 @@ const MetricsTabContent: React.FC<IContentProps> = (props:IContentProps) => {
             var ts = new Date(assetMetricsValues.timestamp)
             var timestamp = ts.getHours().toString().padStart(2,'0')+':'+ts.getMinutes().toString().padStart(2,'0')+':'+ts.getSeconds().toString().padStart(2,'0')
             for (var i=0;i<assetMetricsValues.assets.length;i++) {
+                if (!passesSourceFilters(assetMetricsValues.assets[i], hiddenServices, hiddenNamespaces, hiddenPods)) continue
                 var assetName=assetMetricsValues.assets[i].assetName
                 for (var metrics of assetMetricsValues.assets[i].values) {
                     if (!data.has(assetName)) data.set(assetName, new Map())
@@ -124,7 +137,7 @@ const MetricsTabContent: React.FC<IContentProps> = (props:IContentProps) => {
             let selectedMetrics:string[] = Array.from(new Set(Array.from(data.values()).flatMap(metrics => Array.from(metrics.keys()))))
 
             for (let metric of selectedMetrics) {
-                let metricDefinition = props.channelObject.metricsList.get(metric)
+                let metricDefinition = definitionOf(metric)
                 if (!metricDefinition) {
                     allCharts.push(<Typography key={metric}> Metrics definition not found for {metric}</Typography>)
                     continue
@@ -157,7 +170,7 @@ const MetricsTabContent: React.FC<IContentProps> = (props:IContentProps) => {
         else {
             let allCharts = Array.from(data.keys()!).map( (asset, index)  =>  {
                 return Array.from(data.get(asset)?.keys()!).map (metric => {
-                    let metricDefinition = props.channelObject.metricsList?.get(metric)
+                    let metricDefinition = definitionOf(metric)
                     if (metricDefinition) {
                         let series = data.get(asset)?.get(metric)!
                         return <Chart key={metricDefinition.metric}
@@ -218,8 +231,27 @@ const MetricsTabContent: React.FC<IContentProps> = (props:IContentProps) => {
         )
     }
 
+    /*
+        The OTLP sources' filters (D13), only in a tab that draws OTLP metrics, and disabled until a source arrives.
+        They list what the sources received bring; a source without k8s.* attributes is '(none)'.
+    */
+    const otlpWanted = (metricsInstanceConfig?.metrics ?? []).some(isOtlpName)
+    const allAssets: IMetricsAssets[] = metricsData.assetMetricsValues.flatMap(amv => amv.assets)
+    const services = sourceValuesOf(allAssets, 'service')
+    const noneLabel = (v: string) => v === NO_VALUE ? '(none)' : v
+    const sourceFilters = otlpWanted &&
+        <Stack direction='row' sx={{ alignItems: 'center', justifyContent: 'flex-end', mx: 2, mt: 1, flexShrink: 0 }}>
+            <HiddenValuesSelect label='Service' plural='services' values={services} hidden={hiddenServices} setHidden={setHiddenServices}
+                disabled={services.length === 0} width={130} empty='No OpenTelemetry metrics yet' />
+            <HiddenValuesSelect label='Namespace' plural='namespaces' values={sourceValuesOf(allAssets, 'namespace')} hidden={hiddenNamespaces} setHidden={setHiddenNamespaces}
+                disabled={services.length === 0} width={130} labelOf={noneLabel} empty='No OpenTelemetry metrics yet' />
+            <HiddenValuesSelect label='Pod' plural='pods' values={sourceValuesOf(allAssets, 'pod')} hidden={hiddenPods} setHidden={setHiddenPods}
+                disabled={services.length === 0} width={130} labelOf={noneLabel} empty='No OpenTelemetry metrics yet' />
+        </Stack>
+
     return (
         <Box ref={metricsBoxRef} sx={{ display:'flex', flexDirection:'column', overflowY:'auto', overflowX:'hidden', width:'100%', flexGrow:1, height: `calc(100vh - ${metricsBoxTop}px)`}} data-refresh={refreshTabContent}>
+            {sourceFilters}
             {formatMetrics()}
         </Box>
     )

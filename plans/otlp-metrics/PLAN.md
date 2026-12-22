@@ -13,7 +13,12 @@
 > endpoint `otlpcatalog`, START con `IMetricsExportInfo` y las fuentes al final de `fillData`. Se adelantó de S4 la
 > subida de commons (`common ^0.5.100`, `common-back ^0.6.23`, `common-front ^0.5.103`): S2 los necesita. Arreglado de
 > paso: un ciclo que fallaba dejaba la instancia `working` y muda para siempre. `tests/back/otlpChannel.test.ts`
-> (9 casos); harness 48/48; tsc limpio. Start dialog y Magnify concretados (PRD D14). Siguiente: S3.
+> (9 casos); harness 48/48; tsc limpio. Start dialog y Magnify concretados (PRD D14).
+> ✅ **S3 hecho** (2026-12-22): `otlpCatalog.ts` (el Setup pide el riId por el socket del tab, escucha la respuesta en
+> el propio socket —sin depender de un re-render— y llama a `otlpcatalog`); `otlpDefinitions.ts`; `sourceFilter.ts`;
+> `HiddenValuesSelect.tsx` copiado de Log; el Setup en dos grupos (D14); la pestaña con definiciones OTLP y la barra
+> Service / Namespace / Pod, que solo sale si la pestaña pide métricas OTLP. `MetricsChannel` guarda `ri` y
+> `exportInfo`. `tests/front/otlpFront.test.ts` (7 casos); harness 55/55; tsc y build limpios. Siguiente: S4.
 >
 > Cuelga de [PRD.md](PRD.md) (decisiones D1–D13 y todos los tipos de D10, validados el 2026-12-22). Aquí solo el cómo: estado verificado del código, cambios por
 > fichero, streams y pruebas.
