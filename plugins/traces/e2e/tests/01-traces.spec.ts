@@ -53,6 +53,20 @@ test('with nothing exported yet, it says where to export, in http/protobuf', asy
     await expect(url).toContainText('/provider/otlp')
 })
 
+test('⋮ → Settings shows, read-only, what the applications need to export here', async () => {
+    await page.getByTestId('traces-menu').click()
+    await page.getByTestId('traces-menu-settings').click()
+    const settings = page.getByTestId('traces-settings')
+    await expect(settings).toBeVisible()
+    const variables = page.getByTestId('traces-settings-variables')
+    await expect(variables).toContainText('OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf')
+    await expect(variables).toContainText('/provider/otlp')
+    // informative: nothing to edit
+    await expect(settings.locator('input, textarea')).toHaveCount(0)
+    await settings.getByRole('button', { name: 'CLOSE' }).click()
+    await expect(settings).toBeHidden()
+})
+
 test('a distributed trace shows up live: root, duration, spans, services and the error mark', async () => {
     const traceId = newTraceId()
     const root = newSpanId(), call = newSpanId(), query = newSpanId()

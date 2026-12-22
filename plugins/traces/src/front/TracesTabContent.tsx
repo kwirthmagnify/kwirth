@@ -1,11 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { IContentProps, ChannelNotStarted, TableToolbar, useStandardTable } from '@kwirthmagnify/kwirth-common-front'
+import { IContentProps, ChannelAppBar, ChannelNotStarted, TableToolbar, useStandardTable } from '@kwirthmagnify/kwirth-common-front'
 import {
-    Box, Button, Checkbox, Divider, FormControlLabel, IconButton, ListItemText, MenuItem, Select, Switch, Table, TableBody,
+    Box, Button, Checkbox, Divider, Drawer, FormControlLabel, IconButton, ListItemIcon, ListItemText, Menu, MenuItem, MenuList, Select, Switch, Table, TableBody,
     TableCell, TableContainer, TableHead, TableRow, TextField, Tooltip, Typography
 } from '@mui/material'
-import { ChevronRight, ContentCopy, DeleteSweep, Error as ErrorIcon, ExpandMore, Pause, PlayArrow } from '@kwirthmagnify/kwirth-common-front/icons'
+import { ChevronRight, ContentCopy, DeleteSweep, Error as ErrorIcon, ExpandMore, Menu as MenuIcon, MoreVert, Pause, PlayArrow, Settings } from '@kwirthmagnify/kwirth-common-front/icons'
+import { version as VERSION } from '../../package.json'
 import { TracesIcon } from './icons'
+import { exportVariables, TracesSettingsDialog } from './TracesSettingsDialog'
 import { ITrace, ITracesData } from './TracesData'
 import { ITracesSpan } from '../common/TracesTypes'
 import { buildWaterfall, formatDuration, matchesFilter, searchTexts, spanDurationMs, spanKindLabel, spanStart, STATUS_ERROR, traceDurationMs, traceRoot } from './traceStore'
@@ -190,6 +192,8 @@ export const TracesTabContent: React.FC<IContentProps> = (props: IContentProps) 
     const [minDuration, setMinDuration] = useState('')
     const [selectedTraceId, setSelectedTraceId] = useState<string | undefined>()
     const [selectedSpanId, setSelectedSpanId] = useState<string | undefined>()
+    const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null)
+    const [settingsOpen, setSettingsOpen] = useState(false)
     const [, setVersion] = useState(0)
 
     const live = data ? [...data.traces.values()] : []
@@ -220,9 +224,12 @@ export const TracesTabContent: React.FC<IContentProps> = (props: IContentProps) 
 
     if (!data?.started) {
         return (
+            <>
+            <ChannelAppBar channelObject={props.channelObject} icon={<TracesIcon />} name='Traces' />
             <Box ref={containerRef} sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', height: `calc(100vh - ${containerTop}px - 8px)`, px: 4 }}>
                 <ChannelNotStarted icon={<TracesIcon color='primary' />} name='Traces' hint='Start the channel to see the OpenTelemetry traces this Kwirth receives, as they arrive.' channelObject={props.channelObject} />
             </Box>
+            </>
         )
     }
 
@@ -250,12 +257,30 @@ export const TracesTabContent: React.FC<IContentProps> = (props: IContentProps) 
     const selectedTrace = selectedTraceId ? all.find(t => t.traceId === selectedTraceId) : undefined
     const selectedSpan = selectedTrace && selectedSpanId ? selectedTrace.spans.get(selectedSpanId) : undefined
     const hidden = all.length - table.shown.length
-    const exportUrl = `${props.channelObject.clusterUrl ?? ''}/provider/otlp`
+
+    // ── Menu: the ⋮ in a tab; in full screen the hamburger on the common bar and a drawer, the versions at its foot ──
+    const fullscreen = props.channelObject.isFullscreen === true
+    const closeMenu = () => setMenuAnchor(null)
+    const menuItems = (
+        <MenuItem onClick={() => { closeMenu(); setSettingsOpen(true) }} data-testid='traces-menu-settings'>
+            <ListItemIcon><Settings fontSize='small' /></ListItemIcon>
+            <ListItemText>Settings</ListItemText>
+        </MenuItem>
+    )
+    const menuButton = (
+        <IconButton size='small' sx={fullscreen ? undefined : { mr: 1 }} onClick={e => setMenuAnchor(menuAnchor ? null : e.currentTarget)} data-testid='traces-menu'>
+            {fullscreen ? <MenuIcon fontSize='small' /> : <MoreVert fontSize='small' />}
+        </IconButton>
+    )
 
     return (
+        <>
+        {/* In full screen the core hides its tab bar: the common bar says what this is and where, with the hamburger (nothing otherwise). */}
+        <ChannelAppBar channelObject={props.channelObject} icon={<TracesIcon />} name='Traces' menu={menuButton} />
         <Box ref={containerRef} sx={{ display: 'flex', flexDirection: 'column', height: `calc(100vh - ${containerTop}px - 8px)` }} data-testid='traces-tab'>
+            <Box sx={{ display: 'flex', alignItems: 'center', flexShrink: 0 }}>
             <TableToolbar title='Traces' shown={table.shown.length} total={all.length} filter={table.filter} onFilter={table.setFilter}
-                placeholder='Span, service or attribute' testId='traces-toolbar'
+                placeholder='Span, service or attribute' testId='traces-toolbar' sx={{ flex: 1, minWidth: 0 }}
                 detail={[hidden > 0 ? `${hidden} hidden by the filters` : '', `last ${data.cap} kept`].filter(s => s !== '').join(' · ')}>
                 <Select size='small' multiple displayEmpty value={services} onChange={e => setServices(typeof e.target.value === 'string' ? e.target.value.split(',') : e.target.value)}
                     renderValue={v => v.length === 0 ? 'All services' : v.length === 1 ? v[0] : `${v.length} services`}
@@ -281,6 +306,22 @@ export const TracesTabContent: React.FC<IContentProps> = (props: IContentProps) 
                     <IconButton size='small' onClick={clear} data-testid='traces-clear'><DeleteSweep fontSize='small' /></IconButton>
                 </Tooltip>
             </TableToolbar>
+                {/* in a tab, the ⋮ right of everything (the toolbar's filter included); in full screen the hamburger is on the bar */}
+                {fullscreen ? null : menuButton}
+            </Box>
+            {fullscreen
+                ? (
+                    <Drawer anchor='left' open={Boolean(menuAnchor)} onClose={closeMenu} sx={{ '& .MuiDrawer-paper': { mt: '64px', height: 'calc(100% - 64px)', width: 260 } }} data-testid='traces-drawer'>
+                        <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+                            <MenuList sx={{ flex: 1 }}>{menuItems}</MenuList>
+                            <Typography variant='caption' sx={{ px: 1, pb: 0.5, color: 'text.disabled', fontSize: 10, fontWeight: 100 }} data-testid='traces-drawer-versions'>
+                                {`Traces v${VERSION}`}{props.channelObject.kwirthVersion ? ` · Kwirth v${props.channelObject.kwirthVersion}` : ''}
+                            </Typography>
+                        </Box>
+                    </Drawer>
+                )
+                : <Menu anchorEl={menuAnchor} open={Boolean(menuAnchor)} onClose={closeMenu}>{menuItems}</Menu>}
+            {settingsOpen && <TracesSettingsDialog clusterUrl={props.channelObject.clusterUrl} onClose={() => setSettingsOpen(false)} />}
             <Divider />
 
             {all.length === 0 ? (
@@ -292,9 +333,7 @@ export const TracesTabContent: React.FC<IContentProps> = (props: IContentProps) 
                         Point the OpenTelemetry exporter of your applications at this Kwirth. Every SDK can do it with <code>http/protobuf</code>; Node.js also with <code>http/json</code>. gRPC (port 4317) is not accepted.
                     </Typography>
                     <Box component='pre' sx={{ fontSize: 12, textAlign: 'left', bgcolor: 'action.hover', p: 1.5, borderRadius: 1, m: 0 }} data-testid='traces-empty-url'>
-{`OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
-OTEL_EXPORTER_OTLP_ENDPOINT=${exportUrl}
-OTEL_SERVICE_NAME=<your-service>`}
+                        {exportVariables(props.channelObject.clusterUrl)}
                     </Box>
                     <Typography variant='caption' sx={{ color: 'text.secondary', maxWidth: 640 }}>
                         From inside the cluster, use the address of the Kwirth service instead (its root path included). The OpenTelemetry provider must be installed.
@@ -363,5 +402,6 @@ OTEL_SERVICE_NAME=<your-service>`}
                 </>
             )}
         </Box>
+        </>
     )
 }

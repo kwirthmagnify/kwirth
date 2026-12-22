@@ -60,6 +60,18 @@ Until something exports, the tab says where to export, with this kwirth's addres
 
 ![The empty tab: the variables to export to this kwirth](../../../_media/guide/channel-traces-empty.png)
 
+## Settings and full screen
+
+The **⋮** at the right end of the tab's bar opens the menu. **Settings** shows the same three variables, read-only,
+so you can copy them once traces are already arriving. More settings will go in this dialog.
+
+The endpoint shown is the address of this kwirth as your browser reaches it. When you reach the cluster through a
+router (Bridge or IRIA Ianus), that address is the router's and is not valid for exporting: use the kwirth
+service address described above.
+
+In full screen, a bar at the top shows the channel, the cluster and its address. The ⋮ moves to a **☰** on that bar,
+which opens a side menu with the same options and, at its foot, the versions of Traces and of kwirth.
+
 ## The list
 
 One row per trace, newest first:

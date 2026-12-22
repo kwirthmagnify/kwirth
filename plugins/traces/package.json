@@ -4,7 +4,7 @@
     "displayName": "Traces",
     "extensionType": "plugin",
     "publisher": "@kwirthmagnify",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "tags": [
         "observability",
         "traces"

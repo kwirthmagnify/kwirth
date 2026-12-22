@@ -214,6 +214,11 @@ Nada de esta fase. Cerrado el 2026-12-22: nombre (D5), arreglo del provider (D6)
 - **Colores de servicio que se parecen.** El color sale de un hash del nombre y dos servicios pueden caer en tonos
   casi iguales: en el QA, `frontend` y `payments` salían los dos verdes. Una paleta fija por orden de aparición, o
   separar los tonos, lo resolvería.
+- **La URL de exportación con un cluster enrutado.** La pantalla vacía y Settings construyen el endpoint con
+  `channelObject.clusterUrl`. Con una entrada directa es la dirección del Kwirth tal como la ve el navegador; con una
+  entrada por router (Bridge o Ianus) es la URL del router con su ticket, que no sirve para exportar. La guía lo
+  avisa. Arreglarlo pide que el core diga al canal que la entrada va enrutada (campo nuevo, a validar), o la dirección
+  real del Kwirth de destino.
 
 **Siguiente fase, fuera de este plugin: logs OTLP en el plugin `log`.** Se suscribe a `otel` (señal
 `logs`) como otra fuente, junto a los logs de Kubernetes, y muestra los que correspondan a lo
@@ -238,3 +243,7 @@ propio PRD.
 10.000). El 1 se comprobó con trazas generadas por el SDK oficial y por un emisor de tres servicios, no con una
 aplicación Node instrumentada de verdad. El 10 se cumple por construcción, porque el provider ya no guarda nada;
 no se ha medido una hora con tráfico.
+
+**0.1.1 (2026-12-22, pedido en el QA de la 0.1.0):** menú ⋮ a la derecha de todo con **Settings**, un diálogo de
+solo lectura con las variables de exportación (donde irán los settings que vengan). En pantalla completa, la
+`ChannelAppBar` común con la hamburguesa y un drawer con las versiones de Traces y Kwirth al pie.
