@@ -13,7 +13,7 @@
 > endpoint `otlpcatalog`, START con `IMetricsExportInfo` y las fuentes al final de `fillData`. Se adelantó de S4 la
 > subida de commons (`common ^0.5.100`, `common-back ^0.6.23`, `common-front ^0.5.103`): S2 los necesita. Arreglado de
 > paso: un ciclo que fallaba dejaba la instancia `working` y muda para siempre. `tests/back/otlpChannel.test.ts`
-> (9 casos); harness 48/48; tsc limpio. Siguiente: S3, tras concretar el Start dialog y revisar Magnify.
+> (9 casos); harness 48/48; tsc limpio. Start dialog y Magnify concretados (PRD D14). Siguiente: S3.
 >
 > Cuelga de [PRD.md](PRD.md) (decisiones D1–D13 y todos los tipos de D10, validados el 2026-12-22). Aquí solo el cómo: estado verificado del código, cambios por
 > fichero, streams y pruebas.
@@ -164,11 +164,11 @@ persiste (🔴 sin riId en URLs persistidas).
 
 Orden: S0 → S1 → S2 → S3 → S4 → S6 → S7. S5 puede ir en cuanto S0 esté publicado, sin bloquear al resto.
 
-**Pendiente de concretar (pedido por el usuario el 2026-12-22, antes de S3):**
-- **El Start dialog de metrics** también cambia (como el de Log con D16): qué se puede encender o apagar (cAdvisor /
-  OTLP) y cómo se eligen las métricas OTLP. Se define con el usuario antes de S3.
-- **Magnify** (logs y metrics): revisar cómo usa los canales log y metrics después de `otlp-logs` 0.3.x y de esta
-  fase, y qué tiene que cambiar allí.
+**Concretado con el usuario el 2026-12-22 (PRD D14):**
+- **Start dialog de metrics:** sin switches; la lista del Setup en dos grupos, *Kubernetes (cAdvisor)* y
+  *OpenTelemetry*. Va en S3 (`MetricsSetup.tsx`).
+- **Magnify:** el Log embebido arranca con `otlp: false` (`plugins/log/src/front/LogChannel.tsx`,
+  `prepareExternalChannel`), en el patch de Log 0.3.4 de S5. El Metrics embebido no cambia.
 
 ## 4. Pruebas
 

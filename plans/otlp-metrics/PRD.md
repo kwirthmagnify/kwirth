@@ -215,6 +215,14 @@ la CPU de los pods elegidos.
   (multi-select que guarda los valores desmarcados, así que una fuente nueva sale marcada). Namespace y Pod listan solo
   lo que las fuentes traen en sus `k8s.*`; una fuente sin ellos es *(none)*. Solo filtran las fuentes OTLP: los assets
   de cAdvisor no se tocan (los eligen el selector y sus vistas). Estado local de la pestaña, no se guarda.
+- **D14. Start dialog sin switches; Magnify, solo Kubernetes** (decidido por el usuario el 2026-12-22).
+  - El Setup **no** lleva *Include Kubernetes / OpenTelemetry metrics* como Log (D16 de `otlp-logs`): cada métrica ya
+    dice de dónde viene. La lista se parte en **dos grupos**, *Kubernetes (cAdvisor)* y *OpenTelemetry* (con tipo y
+    unidad); elegir basta, y un grupo sin métricas elegidas no se dibuja.
+  - **Log embebido en Magnify** arranca con `otlp: false`: Magnify trata objetos de Kubernetes y, desde D15 de
+    `otlp-logs`, las líneas OTLP no son de ningún contenedor (hoy se mezclan las de todas las aplicaciones). Patch de
+    Log 0.3.4, con S5.
+  - **Metrics embebido en Magnify** no cambia: sigue con las 6 de cAdvisor.
 
 ## 9. Lo que hay que decir en voz alta
 
@@ -248,7 +256,7 @@ la CPU de los pods elegidos.
 
 ## 11. Abierto
 
-Nada: D1–D13 y los tipos de D10 validados el 2026-12-22.
+Nada: D1–D14 y los tipos de D10 validados el 2026-12-22.
 
 **Backlog (fuera de esta fase):**
 - Separar una métrica por un atributo de sus puntos (una serie por ruta o por código).
