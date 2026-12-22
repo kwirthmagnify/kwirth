@@ -2,6 +2,64 @@
   {
     "extensionType": "plugin",
     "id": "traces",
+    "version": "0.1.3",
+    "tags": [
+      "observability",
+      "traces"
+    ],
+    "name": "Traces",
+    "url": "https://registry.npmjs.org/@kwirthmagnify/kwirth-plugin-traces/-/kwirth-plugin-traces-0.1.3.tgz",
+    "description": "Traces channel plugin for Kwirth - live OpenTelemetry traces received by the otel provider: the trace list and the span waterfall",
+    "icon": "<svg viewBox='0 0 24 24'><g fill='none' stroke='currentColor' stroke-linecap='round' stroke-linejoin='round'><path stroke-width='3' d='M6.5 5.5H20M10.5 12H17M14.5 18.5H20'/><path stroke-width='1.6' d='M4.5 7.5V12h3M8.5 14v4.5h3'/></g></svg>",
+    "website": "https://kwirthmagnify.dev",
+    "requires": [
+      {
+        "extensionType": "provider",
+        "id": "otel",
+        "minVersion": "0.4.0"
+      }
+    ]
+  },
+  {
+    "extensionType": "plugin",
+    "id": "log",
+    "version": "0.3.4",
+    "tags": [
+      "observability",
+      "log",
+      "kubernetes"
+    ],
+    "name": "Log",
+    "url": "https://registry.npmjs.org/@kwirthmagnify/kwirth-plugin-log/-/kwirth-plugin-log-0.3.4.tgz",
+    "description": "Log stream channel plugin for Kwirth",
+    "icon": "Subject",
+    "website": "https://kwirthmagnify.dev"
+  },
+  {
+    "extensionType": "plugin",
+    "id": "metrics",
+    "version": "0.2.0",
+    "tags": [
+      "observability",
+      "metrics",
+      "kubernetes"
+    ],
+    "name": "Metrics",
+    "url": "https://registry.npmjs.org/@kwirthmagnify/kwirth-plugin-metrics/-/kwirth-plugin-metrics-0.2.0.tgz",
+    "description": "Metrics channel plugin for Kwirth - real-time CPU, memory, network and disk charts",
+    "icon": "BarChart",
+    "website": "https://kwirthmagnify.dev",
+    "requires": [
+      {
+        "extensionType": "provider",
+        "id": "metrics",
+        "minVersion": "0.1.0"
+      }
+    ]
+  },
+  {
+    "extensionType": "plugin",
+    "id": "traces",
     "version": "0.1.2",
     "tags": [
       "observability",
