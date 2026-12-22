@@ -1,5 +1,6 @@
 import express, { Request, Response } from 'express'
 import { IExtensionLogger, KwirthData, IProvider, IProviderSubscriber } from '@kwirthmagnify/kwirth-common-back'
+import { decodeLogsRequest, decodeMetricsRequest, decodeTracesRequest } from './protobuf'
 
 // ─── Public config types ───────────────────────────────────────────────────────
 
@@ -31,8 +32,8 @@ export interface IOtelSpaceMapping {
  *   http://<kwirth-host>:<port>/provider/otlp/v1/metrics
  *   http://<kwirth-host>:<port>/provider/otlp/v1/logs
  *
- * Supported encoding: OTLP/HTTP JSON (Content-Type: application/json).
- * OTLP/HTTP protobuf (application/x-protobuf) is not supported in this version.
+ * Supported encodings (0.4.0): OTLP/HTTP JSON (Content-Type: application/json) and OTLP/HTTP protobuf
+ * (Content-Type: application/x-protobuf), gzipped or not. OTLP over gRPC is not: it needs its own port.
  */
 export interface IOtelProviderConfig {
     spaces: IOtelSpaceMapping[]
@@ -54,9 +55,11 @@ export interface IOtelTraceEvent {
         startTime: string       // ISO from nanoseconds
         endTime: string
         durationMs: number
+        startTimeUnixNano: string   // (0.4.0) the original nanoseconds, as text: they do not fit in a number,
+        endTimeUnixNano: string     // and the ISO above keeps only milliseconds — a 300 µs span would last 0
         attributes: Record<string, unknown>
         status: { code: number; message?: string }
-        events: Array<{ time: string; name: string; attributes: Record<string, unknown> }>
+        events: Array<{ time: string; timeUnixNano: string; name: string; attributes: Record<string, unknown> }>
         links: Array<{ traceId: string; spanId: string; attributes: Record<string, unknown> }>
     }>
 }
@@ -142,11 +145,17 @@ export class OtelProvider implements IProvider {
 
     getStats = () => ({ subscribers: this.subscribers.size, events: this.deliveries })
 
-    private data = new Map<string, Map<string, unknown[]>>()   // space -> signal -> events[]
+    /*
+        (0.4.0) The body arrives as it came, as a Buffer and already un-gzipped: the core puts express.raw in front
+        of the providers that ask for it, before its global bodyParser.json, with its body limit (8 MB by default).
+        The provider then reads JSON or protobuf by the Content-Type. A core that does not know 'rawBody' still
+        hands JSON over already parsed, and protobuf reaches the express.raw of the router below: both are handled.
+    */
+    public readonly rawBody = true
 
     constructor(_clusterInfo: unknown, _kwirthData: KwirthData) {
-        // Protobuf bodies need express.raw() before the global bodyParser.json() can skip them
-        this.router.use(express.raw({ type: 'application/x-protobuf' }))
+        // only for a core without 'rawBody': with it the body is already a Buffer and this does nothing
+        this.router.use(express.raw({ type: 'application/x-protobuf', limit: '8mb' }))
 
         this.router.post('/v1/traces',  (req, res) => this.handleSignal('traces',  req, res))
         this.router.post('/v1/metrics', (req, res) => this.handleSignal('metrics', req, res))
@@ -166,30 +175,57 @@ export class OtelProvider implements IProvider {
 
     // ── HTTP handlers ──────────────────────────────────────────────────────────
 
+    /*
+        The answer goes in the encoding of the request, as OTLP asks: an exporter that sent protobuf parses the
+        answer as protobuf, and an empty Export<X>ServiceResponse is an empty body. A body that cannot be read
+        is a 400 (OTLP: do not retry it), not a 500, which the exporter would keep retrying.
+    */
     private handleSignal = (signal: OtelSignal, req: Request, res: Response): void => {
-        try {
-            const ct = req.headers['content-type'] ?? ''
-
-            if (ct.includes('application/x-protobuf')) {
-                // Protobuf not supported in this version — most OTel SDKs support JSON too.
-                // To enable proto: add protobufjs + deserialize using the OTLP proto schema.
-                res.status(415).json({ message: 'OTLP/HTTP protobuf not supported; configure your exporter to use Content-Type: application/json' })
-                return
-            }
-
-            const body = req.body as Record<string, unknown>
-            if (!body) { res.status(400).json({}); return }
-
-            const events = this.parseSignal(signal, body)
-            for (const event of events) {
-                this.dispatch(signal, event)
-            }
-
-            res.status(200).json({})
-        } catch (err) {
-            this.log.error(`error processing ${signal}: ${err}`)
-            res.status(500).json({})
+        const protobuf = (req.headers['content-type'] ?? '').includes('application/x-protobuf')
+        const answer = (status: number, message?: string): void => {
+            if (protobuf) res.status(status).type('application/x-protobuf').end()
+            else res.status(status).json(message ? { message } : {})
         }
+
+        let body: Record<string, unknown>
+        try {
+            body = this.readBody(signal, req.body, protobuf)
+        }
+        catch (err) {
+            this.log.warning(`unreadable ${protobuf ? 'protobuf' : 'JSON'} ${signal}: ${err}`)
+            answer(400, `Unreadable OTLP ${signal} body`)
+            return
+        }
+
+        try {
+            for (const event of this.parseSignal(signal, body)) this.dispatch(signal, event)
+            answer(200)
+        }
+        catch (err) {
+            this.log.error(`error processing ${signal}: ${err}`)
+            answer(500)
+        }
+    }
+
+    /*
+        The body as the OTLP JSON object, whatever it arrived as: a Buffer (the core's raw body, JSON or
+        protobuf) or an object (a core without 'rawBody' parsed the JSON already).
+    */
+    private readBody = (signal: OtelSignal, raw: unknown, protobuf: boolean): Record<string, unknown> => {
+        if (!Buffer.isBuffer(raw)) {
+            if (raw && typeof raw === 'object') return raw as Record<string, unknown>
+            throw new Error('empty body')
+        }
+        if (protobuf) {
+            switch (signal) {
+                case 'traces':  return decodeTracesRequest(raw)
+                case 'metrics': return decodeMetricsRequest(raw)
+                case 'logs':    return decodeLogsRequest(raw)
+            }
+        }
+        const parsed: unknown = JSON.parse(raw.toString('utf-8'))
+        if (!parsed || typeof parsed !== 'object') throw new Error('not a JSON object')
+        return parsed as Record<string, unknown>
     }
 
     // ── Dispatch ───────────────────────────────────────────────────────────────
@@ -202,21 +238,18 @@ export class OtelProvider implements IProvider {
                 if (!mapping.signals.includes(signal)) continue
                 if (mapping.services?.length && !mapping.services.includes(serviceName)) continue
 
-                const spaceName = mapping.name
-                let spaceData = this.data.get(spaceName)
-                if (!spaceData) { spaceData = new Map(); this.data.set(spaceName, spaceData) }
-                let typeArr = spaceData.get(signal)
-                if (!typeArr) { typeArr = []; spaceData.set(signal, typeArr) }
-                typeArr.push(event)
-
+                /*
+                    Only the event itself (0.4.0). It used to go with 'all': every event received since startup,
+                    kept in memory and never emptied, so with traffic the back grew without limit and each
+                    delivery carried more. Nobody read it.
+                */
                 this.deliveries++
                 subscriber.processProviderEvent(this.id, {
                     last: {
                         type: 'event',
                         timestamp: Date.now().toString(),
-                        event: { space: spaceName, type: signal, data: event },
-                    },
-                    all: this.data,
+                        event: { space: mapping.name, type: signal, data: event },
+                    }
                 })
             }
         }
@@ -251,10 +284,13 @@ export class OtelProvider implements IProvider {
                         startTime:    nsToIso(startNs),
                         endTime:      nsToIso(endNs),
                         durationMs:   Number((endNs - startNs) / BigInt(1_000_000)),
+                        startTimeUnixNano: startNs.toString(),
+                        endTimeUnixNano:   endNs.toString(),
                         attributes:   normalizeAttributes(s.attributes),
                         status:       { code: s.status?.code ?? 0, message: s.status?.message as string | undefined },
                         events: (s.events ?? []).map((e: any) => ({
                             time:       nsToIso(BigInt(e.timeUnixNano ?? '0')),
+                            timeUnixNano: BigInt(e.timeUnixNano ?? '0').toString(),
                             name:       e.name ?? '',
                             attributes: normalizeAttributes(e.attributes),
                         })),

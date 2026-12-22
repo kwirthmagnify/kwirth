@@ -11,6 +11,8 @@
 
 # testing
 /coverage
+# the bundles an extension's tests/run.mjs builds before running them
+/**/tests/.out
 
 # local
 kwirth.keys

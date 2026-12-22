@@ -140,6 +140,18 @@
   {
     "extensionType": "provider",
     "id": "otel",
+    "version": "0.4.0",
+    "tags": [
+      "observability",
+      "traces"
+    ],
+    "name": "OpenTelemetry Provider",
+    "url": "https://registry.npmjs.org/@kwirthmagnify/kwirth-provider-otel/-/kwirth-provider-otel-0.4.0.tgz",
+    "description": "OpenTelemetry provider plugin for Kwirth — receives OTLP/HTTP signals (traces, metrics, logs) and dispatches them grouped by spaces"
+  },
+  {
+    "extensionType": "provider",
+    "id": "otel",
     "version": "0.3.3",
     "tags": [
       "observability",

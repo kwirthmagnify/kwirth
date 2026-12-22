@@ -2,20 +2,30 @@
   "id": "otel",
   "name": "@kwirthmagnify/kwirth-provider-otel",
   "publisher": "@kwirthmagnify",
-  "version": "0.3.3",
-  "tags": ["observability", "traces"],
+  "version": "0.4.0",
+  "tags": [
+    "observability",
+    "traces"
+  ],
   "displayName": "OpenTelemetry Provider",
   "description": "OpenTelemetry provider plugin for Kwirth — receives OTLP/HTTP signals (traces, metrics, logs) and dispatches them grouped by spaces",
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
-    "watch": "node watch.mjs"
+    "watch": "node watch.mjs",
+    "test": "node tests/run.mjs"
   },
   "dependencies": {
     "@kwirthmagnify/kwirth-common-back": "^0.6.10",
     "express": "^4.19.0"
   },
   "devDependencies": {
+    "@opentelemetry/api": "~1.10.0",
+    "@opentelemetry/otlp-transformer": "^0.303.0",
+    "@opentelemetry/resources": "^3.2.0",
+    "@opentelemetry/sdk-logs": "^3.2.0",
+    "@opentelemetry/sdk-metrics": "^3.2.0",
+    "@opentelemetry/sdk-trace": "^3.2.0",
     "@types/express": "^4.17.21",
     "@types/node": "^20.12.13",
     "esbuild": "^0.27.2",

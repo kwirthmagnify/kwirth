@@ -15,20 +15,30 @@ The **OpenTelemetry (OTel)** provider turns kwirth into an **OTLP/HTTP receiver*
 
 ## Configuration
 
-Point your OTel exporters (OTLP/HTTP, **JSON**) at kwirth's endpoints:
+Point your OTel exporters (OTLP over HTTP, **protobuf or JSON**) at kwirth's endpoints. The path is `/provider/otlp`, not `/provider/otel`, and kwirth's root path, if it has one, goes in front of it:
 
 ```
-http://<kwirth-host>:<port>/otlp/v1/traces
-http://<kwirth-host>:<port>/otlp/v1/metrics
-http://<kwirth-host>:<port>/otlp/v1/logs
+http://<kwirth-host>:<port><rootpath>/provider/otlp/v1/traces
+http://<kwirth-host>:<port><rootpath>/provider/otlp/v1/metrics
+http://<kwirth-host>:<port><rootpath>/provider/otlp/v1/logs
+```
+
+The exporters of the OpenTelemetry SDKs add the `/v1/<signal>` themselves, so what you configure is the base:
+
+```
+OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+OTEL_EXPORTER_OTLP_ENDPOINT=http://<kwirth-host>:<port><rootpath>/provider/otlp
+OTEL_SERVICE_NAME=my-service
 ```
 
 A subscription declares **spaces**, each mapping a `name` to one or more **signals** (`traces` / `metrics` / `logs`) with an optional **services** filter (by the `service.name` resource attribute). See the reference [OpenTelemetry provider](/0.6.31/providers/reference/otel).
 
 ## Notes
 
-- Accepts **OTLP/HTTP JSON** (`Content-Type: application/json`); Protobuf isn't supported in this version.
-- The ingest endpoints are network-facing — protect them like any other ingress.
+- Accepts OTLP over HTTP in **protobuf** (`application/x-protobuf`) and **JSON** (`application/json`), gzipped or not, since **0.4.0**. Java, .NET, Python and Go export with `http/protobuf`; Node.js with either. Up to 0.3.3 only JSON was accepted, which in practice meant only Node.js.
+- **gRPC** (port 4317) is not accepted: set your exporter to `http/protobuf`, which every OpenTelemetry SDK supports.
+- The provider keeps nothing: each signal goes to the channels subscribed at that moment and is forgotten.
+- The ingest endpoints ask for **no credential**, so anyone who reaches them can send telemetry. Keep them inside the cluster, off any public ingress, or put an authenticating proxy in front.
 
 ---
 

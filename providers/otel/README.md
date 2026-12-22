@@ -11,26 +11,27 @@ there is no OpenTelemetry Collector to deploy, configure or keep alive in betwee
 | | |
 |---|---|
 | **Transport** | OTLP over **HTTP** |
-| **Encoding** | **JSON only** — `Content-Type: application/json` |
+| **Encoding** | **protobuf** (`application/x-protobuf`) and **JSON** (`application/json`), gzipped or not |
 | **Signals** | `traces`, `metrics`, `logs` |
 | **Authentication** | none on the ingestion router (see [Security](#security)) |
 
-> ### Encoding: JSON, and what that means for your exporter
+> ### Encoding: every OpenTelemetry SDK exports straight to it
 >
-> This provider reads **OTLP/HTTP JSON**. A request carrying `Content-Type: application/x-protobuf`
-> is answered with **`415 Unsupported Media Type`** and an explanatory message.
+> Since **0.4.0** the provider reads both OTLP/HTTP encodings: **protobuf**, which every OpenTelemetry
+> SDK implements because the specification requires it, and **JSON**, the native format of the Node.js
+> `otlp-http` exporters. Bodies compressed with `Content-Encoding: gzip`, which many exporters use by
+> default, are accepted in both.
 >
-> That matters when choosing how to export, because the OpenTelemetry specification requires
-> exporters to implement `http/protobuf` and leaves `http/json` **optional** — so support varies by
-> language:
->
-> | Runtime | Emits OTLP/HTTP JSON | Exports straight to this provider |
+> | Runtime | Protocol to configure | Exports straight to this provider |
 > |---|---|---|
-> | **Node.js** | yes — it is the native wire format of `@opentelemetry/exporter-*-otlp-http` | **yes** |
-> | .NET, Java, Python, Go | no — these SDKs emit protobuf | no |
+> | Java, .NET, Python, Go | `http/protobuf` | **yes** |
+> | Node.js | `http/protobuf` or `http/json` | **yes** |
 >
-> **gRPC** (the usual port `4317`) is not supported either: Kwirth mounts express routers, and
-> express does not speak gRPC. Point your exporter at the HTTP endpoints below.
+> **gRPC** (the usual port `4317`) is not supported: Kwirth mounts express routers, and express does
+> not speak gRPC. Every SDK can export over HTTP instead — set `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf`
+> and point it at the HTTP endpoints below.
+>
+> Up to 0.3.3 only JSON was read, and protobuf was answered with `415`.
 
 ## Ingestion endpoints
 
@@ -40,7 +41,7 @@ The core mounts this provider under its router alias, which is **`otlp`** (not `
 POST {clusterUrl}{ROOTPATH}/provider/otlp/v1/traces
 POST {clusterUrl}{ROOTPATH}/provider/otlp/v1/metrics
 POST {clusterUrl}{ROOTPATH}/provider/otlp/v1/logs
-Content-Type: application/json
+Content-Type: application/x-protobuf | application/json
 ```
 
 ⚠️ Mind the `ROOTPATH`: if your Kwirth is served under a sub-path, it belongs in the URL. A missing
@@ -52,8 +53,17 @@ Standard OTLP exporters append `/v1/<signal>` themselves, so the value you confi
 OTEL_EXPORTER_OTLP_ENDPOINT = http://<kwirth-host>:<port>{ROOTPATH}/provider/otlp
 ```
 
-Responses: `200` on accepted, `400` on an empty body, `415` on an unsupported encoding, `500` on an
-internal error.
+Responses, in the encoding of the request as OTLP asks (an empty protobuf body, or `{}` in JSON):
+`200` on accepted, `400` on a body that cannot be read (an exporter does not retry it), `500` on an
+internal error. The largest body accepted is the core's body limit, 8 MB by default (`BODYLIMIT`).
+
+For a Java application with the OpenTelemetry agent, for instance:
+
+```
+OTEL_EXPORTER_OTLP_PROTOCOL = http/protobuf
+OTEL_EXPORTER_OTLP_ENDPOINT = http://<kwirth-host>:<port>{ROOTPATH}/provider/otlp
+OTEL_SERVICE_NAME           = my-service
+```
 
 ## Exporting from a Node.js application
 
@@ -124,7 +134,7 @@ twice, each time labelled with its own space.
 ## What a subscriber receives
 
 Events reach the channel through `processProviderEvent(providerId, payload)`, where `payload.last`
-carries the event just received and `payload.all` the accumulated store (`space → signal → events`):
+carries the event just received:
 
 ```ts
 {
@@ -132,17 +142,20 @@ carries the event just received and `payload.all` the accumulated store (`space 
     type: 'event',
     timestamp: '1757155200000',
     event: { space: 'observability', type: 'traces', data: /* normalized event */ }
-  },
-  all: Map<string, Map<string, unknown[]>>
+  }
 }
 ```
+
+Up to 0.3.3 the payload also carried `all`, every event received since startup (see
+[Accumulation](#accumulation)).
 
 Payloads are normalized before dispatch, so a subscriber never parses raw OTLP. Every event carries
 its `resource` attributes and `scope`, plus:
 
 - **`IOtelTraceEvent`** — `spans[]` with `traceId`, `spanId`, `parentSpanId`, `name`, `kind`,
   `startTime`/`endTime` as ISO timestamps, **`durationMs`** already computed, `attributes`,
-  `status`, `events[]` and `links[]`.
+  `status`, `events[]` and `links[]`. Since 0.4.0 also **`startTimeUnixNano`/`endTimeUnixNano`**
+  (and `timeUnixNano` on each event): the original nanoseconds, as decimal strings.
 - **`IOtelMetricEvent`** — `metrics[]` with `name`, `unit`, `type` (`gauge`, `sum`, `histogram`,
   `exponentialHistogram`, `summary`), `isMonotonic`, `aggregationTemporality` and `dataPoints[]`
   (`value`, or `count`/`sum`/`bucketCounts`/`explicitBounds` for histograms).
@@ -150,7 +163,9 @@ its `resource` attributes and `scope`, plus:
   `severityText`, `body`, `attributes` and the correlating `traceId`/`spanId`.
 
 Nanosecond timestamps are converted to ISO strings, so no subscriber has to deal with OTLP's
-`unixNano` encoding.
+`unixNano` encoding. The ISO strings and `durationMs` keep only milliseconds, though: a span of 300 µs
+lasts 0. Whoever needs the real precision — a trace waterfall — uses the `…UnixNano` fields, which are
+strings because a timestamp in nanoseconds does not fit in a JavaScript number.
 
 ## Security
 
@@ -168,10 +183,11 @@ listen to.
 
 ## Accumulation
 
-The provider keeps received events in memory, grouped by space and signal, and hands the whole store
-to subscribers on every dispatch. There is **no persistence and no retention policy**: the store
-grows with traffic and is lost on restart. Channels that need history are expected to keep their
-own.
+There is none: since 0.4.0 the provider keeps **nothing**. Each event is handed to its subscribers and
+forgotten. Channels that need history keep their own.
+
+Up to 0.3.3 it kept every event received in memory and handed the whole store over as `all` on every
+delivery. It was never emptied, so with traffic the memory of the back grew without limit.
 
 ## Install
 
