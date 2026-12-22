@@ -109,6 +109,7 @@ These are the channels you may find in the **Channel** dropdown. Which ones appe
 | **Trivy** | Security / vulnerability findings from the Trivy scanner. | [Trivy](../extensions/plugins/trivy) |
 | **Magnify** | Full cluster management (Lens/K9s-style). | [Magnify](../extensions/plugins/magnify) |
 | **Remote** | The whole of another kwirth in a tab of yours: its menu, its managers and its channels. | [Remote](../extensions/plugins/remote) |
+| **Traces** | Live OpenTelemetry traces of your applications, with the span waterfall of each request. | [Traces](../extensions/plugins/traces) |
 | **Topology** | Interactive 3D visualization of cluster resources. | [Topology](../extensions/plugins/topology) |
 | **Censor** | LLM-assisted noise filtering for logs. | [Censor](../extensions/plugins/censor) |
 | **Pinocchio** | AI/LLM features on top of your observability data. | [Pinocchio](../extensions/plugins/pinocchio) |

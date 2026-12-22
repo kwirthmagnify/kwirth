@@ -1,9 +1,9 @@
 # Trace viewer — ver en vivo las trazas que recibe el provider otel
 
-> **Estado:** borrador, pendiente de validar. Sin código.
+> **Estado:** ✅ **cerrado el 2026-12-22** con `plugin/traces@0.1.0` (y `provider/otel@0.4.0`). Ver §12.
 > **Origen:** conversación del 2026-12-22. Kwirth ya recibe trazas OTLP (provider `otel`) y no hay nada que
 > las enseñe.
-> **Tipo:** plugin open source, repo público propio en `kwirthmagnify`, creado con el scaffolder.
+> **Tipo:** plugin open source en `plugins/traces/` del repo `kwirth`, creado con el scaffolder.
 
 ## 1. Resumen ejecutivo
 
@@ -45,7 +45,7 @@ Tempo o similar aparte, que es justo lo que el receptor nativo pretendía ahorra
 **No-objetivos (MVP)**
 - **Persistencia.** Nada se guarda: al cerrar el canal, se pierde. Ver trazas de ayer es otro producto.
 - **Mapa de servicios, agregados o percentiles.** Es un visor de trazas, no un APM.
-- **Métricas OTLP**, y logs que no pertenezcan a una traza. Los logs con `traceId` sí entran (D11).
+- **Métricas y logs OTLP.** Solo trazas (D3, D11). Los logs van al plugin `log`.
 - **gRPC.** El provider recibe OTLP/HTTP, en JSON y en protobuf (D12), pero no gRPC.
 
 ## 5. Conceptos
@@ -103,18 +103,14 @@ y aparece al reanudar. Un contador dice cuántas trazas nuevas esperan.
 
 **RF7 — Vaciar.** Un botón borra lo que hay en pantalla y sigue recibiendo.
 
-**RF7b — Logs de la traza (D11).** En el detalle de un span, los logs OTLP que llevan su `traceId` y
-`spanId`: hora, severidad, cuerpo y atributos. En la traza, una pestaña con todos los que llevan su
-`traceId`, en orden. Los logs pueden llegar antes o después que los spans: se guardan con la traza y
-cuentan para su tope.
-
 **RF8 — Estado vacío útil.** Sin trazas, el canal explica a qué URL exportar (con el `ROOTPATH` de esta
 instalación incluido) y que el formato tiene que ser `http/json`. Es el fallo más probable de quien empieza
 (§9.1).
 
 ## 8. Decisiones cerradas
 
-- **D1 — Open source**, repo público propio en `kwirthmagnify`, creado con el scaffolder.
+- **D1 — Open source**, en `plugins/traces/` dentro del repo `kwirth` (como `remote`), publicado como
+  `@kwirthmagnify`, creado con el scaffolder. Corregido el 2026-12-22: no lleva repo propio.
 - **D2 — Solo en vivo.** Sin persistencia ni Postgres. El tope vive en el front.
 - **D3 — Solo trazas.** Ni métricas ni logs en el MVP.
 - **D4 — El back no agrupa ni guarda: agrupa el front.** El back solo reenvía en lotes y aplica la
@@ -137,9 +133,9 @@ instalación incluido) y que el formato tiene que ser `http/json`. Es el fallo m
   (los ids, que en protobuf llegan como bytes, pasan a hexadecimal). Acepta también `Content-Encoding: gzip`,
   que muchos exportadores usan por defecto. Va en la misma versión del provider que D6 y D7, antes que el
   visor. gRPC queda fuera.
-- **D11 — Los logs OTLP correlacionados entran en esta fase.** En el detalle de un span se ven los logs
-  con su `traceId` y `spanId`, y en la traza, los que tienen su `traceId`. El canal se suscribe a `traces` y
-  a `logs`. Los logs sin `traceId` no se muestran: esto no es un visor de logs.
+- **D11 — `traces` no consume logs** (2026-12-22, sustituye a la versión anterior de D11). El canal se
+  suscribe solo a `traces`. Los logs OTLP, correlacionados o no, son cosa del plugin `log`, que pasa a
+  aceptarlos como fuente (§11, siguiente fase). Cada plugin muestra su señal.
 
 ## 9. Lo que hay que decir en voz alta
 
@@ -210,8 +206,35 @@ canal lo recibe todo. El muestreo se configura en el SDK de la aplicación, y la
 
 ## 11. Abierto
 
-- **Tope configurable** en el diálogo de arranque, o fijo en 1000 (D10).
-- **Nombre del scope** del canal (D9) y qué permite exactamente.
+Nada de esta fase. Cerrado el 2026-12-22: nombre (D5), arreglo del provider (D6), nanosegundos (D7), tipos
+(D8, validados), scope `traces$view` (D9), tope fijo en 1000 (D10), sin logs (D11) y protobuf en el provider (D12).
 
-Cerrado el 2026-12-22: nombre (D5), arreglo del provider (D6), nanosegundos (D7), tipos (D8), scope (D9),
-tope (D10) y logs correlacionados (D11).
+**Backlog del plugin:**
+- **Tope configurable** en el diálogo de arranque. Hoy es fijo en 1000 (D10); nadie lo ha pedido.
+- **Colores de servicio que se parecen.** El color sale de un hash del nombre y dos servicios pueden caer en tonos
+  casi iguales: en el QA, `frontend` y `payments` salían los dos verdes. Una paleta fija por orden de aparición, o
+  separar los tonos, lo resolvería.
+
+**Siguiente fase, fuera de este plugin: logs OTLP en el plugin `log`.** Se suscribe a `otel` (señal
+`logs`) como otra fuente, junto a los logs de Kubernetes, y muestra los que correspondan a lo
+seleccionado en el resource selector por los atributos de resource `k8s.namespace.name`, `k8s.pod.name` y
+`k8s.container.name`. Sin Collector esos atributos no los pone nadie solo: hay que pasarlos con
+`OTEL_RESOURCE_ATTRIBUTES` y la downward API. Un log sin ellos no tiene pod al que asociarse. Lleva su
+propio PRD.
+
+## 12. Entregado (2026-12-22)
+
+- **`provider/otel@0.4.0`**: OTLP/HTTP en protobuf (decodificador propio, sin dependencias) y JSON, con o sin gzip;
+  nanosegundos en los spans; ya no guarda nada (§9.2).
+- **`plugin/traces@0.1.0`**: canal de cluster con su scope `traces$view`; el back se suscribe por instancia, con los
+  servicios del diálogo como lista blanca en el provider, y manda los spans en lotes cada 500 ms; el front agrupa
+  por traza, con el tope de 1000 por última actualización, la lista, la cascada, el detalle, los filtros, la pausa
+  con contador y el estado vacío con la URL de esta instalación. Icono propio en SVG.
+- **Pruebas**: 21 tests de harness (99,23 % de líneas); e2e de 2 specs y 12 casos contra dev, que destapó que el
+  buscador no miraba los mensajes de error; un test de integración puntual con el provider real, el canal real y
+  trazas del SDK oficial en protobuf y JSON con gzip. Guía en el docsify con tres capturas.
+
+**Criterios de aceptación (§10):** 2, 3, 5, 6, 7, 8 y 9 los cubre el e2e; el 4 también, con 1.100 trazas (no con
+10.000). El 1 se comprobó con trazas generadas por el SDK oficial y por un emisor de tres servicios, no con una
+aplicación Node instrumentada de verdad. El 10 se cumple por construcción, porque el provider ya no guarda nada;
+no se ha medido una hora con tráfico.

@@ -1,6 +1,27 @@
 [
   {
     "extensionType": "plugin",
+    "id": "traces",
+    "version": "0.1.0",
+    "tags": [
+      "observability",
+      "traces"
+    ],
+    "name": "Traces",
+    "url": "https://registry.npmjs.org/@kwirthmagnify/kwirth-plugin-traces/-/kwirth-plugin-traces-0.1.0.tgz",
+    "description": "Traces channel plugin for Kwirth - live OpenTelemetry traces received by the otel provider: the trace list and the span waterfall",
+    "icon": "<svg viewBox='0 0 24 24'><g fill='none' stroke='currentColor' stroke-linecap='round' stroke-linejoin='round'><path stroke-width='3' d='M6.5 5.5H20M10.5 12H17M14.5 18.5H20'/><path stroke-width='1.6' d='M4.5 7.5V12h3M8.5 14v4.5h3'/></g></svg>",
+    "website": "https://kwirthmagnify.dev",
+    "requires": [
+      {
+        "extensionType": "provider",
+        "id": "otel",
+        "minVersion": "0.4.0"
+      }
+    ]
+  },
+  {
+    "extensionType": "plugin",
     "id": "remote",
     "version": "0.1.2",
     "tags": [

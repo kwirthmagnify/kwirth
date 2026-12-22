@@ -53,6 +53,7 @@
       * [Net Tools](/0.6.31/guide/extensions/plugins/nettools)
       * [Status](/0.6.31/guide/extensions/plugins/status)
       * [Remote](/0.6.31/guide/extensions/plugins/remote)
+      * [Traces](/0.6.31/guide/extensions/plugins/traces)
     * [Providers](/0.6.31/guide/extensions/providers/index)
       * [Metrics](/0.6.31/guide/extensions/providers/metrics)
       * [Events](/0.6.31/guide/extensions/providers/events)

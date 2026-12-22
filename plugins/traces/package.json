@@ -1,0 +1,46 @@
+{
+    "id": "traces",
+    "name": "@kwirthmagnify/kwirth-plugin-traces",
+    "displayName": "Traces",
+    "extensionType": "plugin",
+    "publisher": "@kwirthmagnify",
+    "version": "0.1.0",
+    "tags": [
+        "observability",
+        "traces"
+    ],
+    "description": "Traces channel plugin for Kwirth - live OpenTelemetry traces received by the otel provider: the trace list and the span waterfall",
+    "icon": "<svg viewBox='0 0 24 24'><g fill='none' stroke='currentColor' stroke-linecap='round' stroke-linejoin='round'><path stroke-width='3' d='M6.5 5.5H20M10.5 12H17M14.5 18.5H20'/><path stroke-width='1.6' d='M4.5 7.5V12h3M8.5 14v4.5h3'/></g></svg>",
+    "website": "https://kwirthmagnify.dev",
+    "requiresRestart": false,
+    "requiresExtension": [
+        {
+            "extensionType": "provider",
+            "id": "otel",
+            "minVersion": "0.4.0"
+        }
+    ],
+    "type": "module",
+    "scripts": {
+        "build": "node build.mjs",
+        "watch": "node watch.mjs",
+        "test": "node tests/run.mjs"
+    },
+    "dependencies": {
+        "@kwirthmagnify/kwirth-common": "^0.5.100",
+        "@kwirthmagnify/kwirth-common-back": "^0.6.22",
+        "@kwirthmagnify/kwirth-common-front": "^0.5.102"
+    },
+    "devDependencies": {
+        "@mui/icons-material": "9.5.0",
+        "@mui/material": "9.5.0",
+        "@types/express": "^4.17.21",
+        "c8": "^12.0.0",
+        "@types/node": "^20.12.13",
+        "@types/react": "^18.3.0",
+        "esbuild": "^0.27.2",
+        "react": "^18.3.0",
+        "react-dom": "^18.3.0",
+        "typescript": "^5.4.0"
+    }
+}
