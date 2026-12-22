@@ -1,1 +1,1 @@
-const VERSION="0.6.154"; module.exports = { VERSION }; 
+const VERSION="0.6.155"; module.exports = { VERSION }; 

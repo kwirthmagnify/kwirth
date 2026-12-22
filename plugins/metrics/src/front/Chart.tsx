@@ -7,6 +7,7 @@ import { MenuChart, EMenuChartOption, EChartType } from './MenuChart'
 import { MoreVert } from '@mui/icons-material'
 import { TreemapNode } from 'recharts/types/util/types'
 import { MetricDefinition } from '@kwirthmagnify/kwirth-common-front'
+import { isOtlpName, otlpLabelOf } from './otlpDefinitions'
 
 export interface ISample {
     timestamp:string
@@ -334,6 +335,8 @@ export const Chart: React.FC<IChartProps> = (props:IChartProps) => {
     title = title.replace(/rss/g, 'RSS')
     title = title.replace(/failcnt/g, 'fail count')
     title = title.replace(/mbps/g, 'Mbps')
+    // an OTLP metric keeps its own name, dots and all: 'OTLP · http.server.request.duration (p95)'
+    if (isOtlpName(props.metricDefinition.metric)) title = `OTLP · ${otlpLabelOf(props.metricDefinition.metric)}`
 
     return (
         <Card sx={{margin:compact?'3px':'6px', width:'100%'}}>

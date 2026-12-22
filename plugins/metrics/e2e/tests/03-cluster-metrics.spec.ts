@@ -56,7 +56,7 @@ test('two namespaces merged, with a cluster metric and a container metric', asyn
     await page.waitForTimeout(1500)
 
     await openTabMenu(page)
-    await page.getByText('Start', { exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Start' }).click()
     const dialog = page.getByRole('dialog')
     // start from an empty selection whatever the user's saved defaults are (nothing is saved)
     const chipDeletes = dialog.locator('.MuiChip-deleteIcon')

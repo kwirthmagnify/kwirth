@@ -61,7 +61,7 @@ test('dashboard: five metrics, five chart types, and the cluster metric as one C
     await page.waitForTimeout(1500)
 
     await openTabMenu(page)
-    await page.getByText('Start', { exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Start' }).click()
     const dialog = page.getByRole('dialog')
     const chipDeletes = dialog.locator('.MuiChip-deleteIcon')
     while (await chipDeletes.count() > 0) {

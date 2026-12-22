@@ -64,7 +64,8 @@ test('Start opens the setup, and OK stays disabled until a metric is chosen', as
     await page.waitForTimeout(1500)
 
     await openTabMenu(page)
-    await page.getByText('Start', { exact: true }).click()
+    // the menu item: the not-started screen also has a Start button
+    await page.getByRole('menuitem', { name: 'Start' }).click()
     await expect(page.getByText('Configure metrics for namespace')).toBeVisible()
 
     /*
@@ -127,9 +128,9 @@ test('pause stops refreshing and resume continues it', async () => {
 
 test('stop leaves the tab stopped, so Start is offered again', async () => {
     await openTabMenu(page)
-    await page.getByText('Stop', { exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Stop' }).click()
     await page.waitForTimeout(1200)
     await openTabMenu(page)
-    await expect(page.getByText('Start', { exact: true })).toBeVisible()
+    await expect(page.getByRole('menuitem', { name: 'Start' })).toBeEnabled()
     await page.keyboard.press('Escape')
 })
