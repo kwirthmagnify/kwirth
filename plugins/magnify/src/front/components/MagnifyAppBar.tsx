@@ -72,13 +72,16 @@ const MagnifyAppBar: React.FC<IMagnifyAppBarProps> = (props: IMagnifyAppBarProps
         <AppBar ref={barRef} position='sticky' color='default' elevation={1} sx={{ zIndex: 1300 }}>
             <Toolbar sx={{ gap: 1.5 }}>
                 <IconButton size='small' onClick={openDrawer}><MenuIcon fontSize='small' /></IconButton>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                {/* minWidth 0 all the way down: without it a flex item never shrinks below its text and the ellipsis never shows */}
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
                     <Search />
                     {/* the brand as the website writes it: '[k]' in grey, 'wirth' in orange */}
-                    <Typography variant='h6' sx={{ fontWeight: 700, color: '#f5820a' }}><Box component='span' sx={{ color: '#8b949e' }}>[k]</Box>wirth</Typography>
-                    <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1 }}>
-                        <Typography variant='h6' sx={{ fontWeight: 700 }}>Magnify</Typography>
-                        {props.channelObject.clusterName && <Typography variant='subtitle1' sx={{ fontWeight: 600, color: 'text.secondary' }}>· {props.channelObject.clusterName}</Typography>}
+                    <Typography variant='h6' sx={{ fontWeight: 700, color: '#f5820a', flexShrink: 0 }}><Box component='span' sx={{ color: '#8b949e' }}>[k]</Box>wirth</Typography>
+                    <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1, minWidth: 0 }}>
+                        <Typography variant='h6' sx={{ fontWeight: 700, flexShrink: 0 }}>Magnify</Typography>
+                        {props.channelObject.clusterName && <Tooltip title={props.channelObject.clusterName}>
+                            <Typography variant='subtitle1' noWrap sx={{ fontWeight: 600, color: 'text.secondary', minWidth: 0, maxWidth: 320 }}>· {props.channelObject.clusterName}</Typography>
+                        </Tooltip>}
                     </Box>
                 </Box>
                 <Box sx={{ flex: 1 }} />
@@ -133,12 +136,18 @@ const MagnifyAppBar: React.FC<IMagnifyAppBarProps> = (props: IMagnifyAppBarProps
                         </AreaChart>
                     </Stack>
                 </Tooltip>
-                {props.channelObject.clusterUrl && <Typography
-                    variant='caption'
-                    sx={{
-                        color: onBar('secondary'),
-                        ml: 1
-                    }}>{props.channelObject.clusterUrl}</Typography>}
+                {/* a URL through a router carries a long ticket: cut it, the tooltip has it whole */}
+                {props.channelObject.clusterUrl && <Tooltip title={props.channelObject.clusterUrl}>
+                    <Typography
+                        variant='caption'
+                        noWrap
+                        sx={{
+                            color: onBar('secondary'),
+                            ml: 1,
+                            minWidth: 0,
+                            maxWidth: 360
+                        }}>{props.channelObject.clusterUrl}</Typography>
+                </Tooltip>}
                 {/* only where there is a full screen to leave (not inside another plugin's window) */}
                 {props.channelObject.exitFullscreen && <Tooltip title='Exit fullscreen'>
                     <IconButton size='small' onClick={() => props.channelObject.exitFullscreen?.()}><FullscreenExit fontSize='small' /></IconButton>
