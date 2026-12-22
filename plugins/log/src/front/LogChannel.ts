@@ -1,6 +1,6 @@
 import React, { FC } from 'react'
 import { EChannelRefreshAction, IChannel, IChannelMessageAction, IChannelObject, IChannelRequirements, IContentProps, ISetupProps, ENotifyLevel } from '@kwirthmagnify/kwirth-common-front'
-import { IInstanceMessage, EInstanceMessageAction, EInstanceMessageFlow, EInstanceMessageType, ISignalMessage, EInstanceConfigScope, EInstanceConfigView } from '@kwirthmagnify/kwirth-common'
+import { IInstanceMessage, EInstanceMessageAction, EInstanceMessageFlow, EInstanceMessageType, ISignalMessage, ESignalMessageEvent, EInstanceConfigScope, EInstanceConfigView } from '@kwirthmagnify/kwirth-common'
 import { LogIcon, LogSetup } from './LogSetup'
 import { LogData, ILogLine, ILogData } from './LogData'
 import { ILogConfig, LogInstanceConfig, LogConfig } from './LogConfig'
@@ -102,7 +102,7 @@ export class LogChannel implements IChannel {
                 }
                 for (let line of text.split('\n')) {
                     if (line.trim() === '') continue
-                    addLine({ text: line, namespace: logMessage.namespace, pod: logMessage.pod, container: logMessage.container, type: logMessage.type }, bufferName)
+                    addLine({ text: line, namespace: logMessage.namespace, pod: logMessage.pod, container: logMessage.container, controller: logMessage.controller, type: logMessage.type }, bufferName)
                 }
                 break
             }
@@ -123,6 +123,14 @@ export class LogChannel implements IChannel {
                     let signalMessage: ISignalMessage = JSON.parse(wsEvent.data)
                     logData.messages.push({ text: signalMessage.text || '', namespace: '', pod: '', container: '', type: EInstanceMessageType.DATA })
                 } else {
+                    /*
+                        With Kubernetes off the START still carries the selected resources (the core asks for them), so
+                        the core still tells each container it adds or deletes: a Kubernetes notice nobody asked for.
+                        Told apart by the signal's event, not by its text.
+                    */
+                    const event = (JSON.parse(wsEvent.data) as ISignalMessage).event
+                    const containerNotice = event === ESignalMessageEvent.ADD || event === ESignalMessageEvent.DELETE
+                    if (containerNotice && (channelObject.instanceConfig as LogInstanceConfig | undefined)?.kubernetes === false) break
                     logData.messages.push(logMessage)
                     action = EChannelRefreshAction.REFRESH
                 }
@@ -147,12 +155,13 @@ export class LogChannel implements IChannel {
         const logData: ILogData = channelObject.data
         logData.paused = false
         logData.started = true
-        // rebuilt field by field: otlp has to be carried here too, or the back would never see the switch
+        // rebuilt field by field: otlp and kubernetes have to be carried here too, or the back would never see the switches
         const otlp = logInstanceConfig.otlp !== false
-        if (logConfig.startDiagnostics) {
-            logInstanceConfig = { fromStart: true, previous: logInstanceConfig.previous, timestamp: logInstanceConfig.timestamp, otlp }
+        const kubernetes = logInstanceConfig.kubernetes !== false
+        if (logConfig.startDiagnostics && kubernetes) {
+            logInstanceConfig = { fromStart: true, previous: logInstanceConfig.previous, timestamp: logInstanceConfig.timestamp, otlp, kubernetes }
         } else {
-            logInstanceConfig = { fromStart: false, previous: logInstanceConfig.previous, timestamp: logInstanceConfig.timestamp, otlp, ...(!logInstanceConfig.fromStart ? { startTime: logInstanceConfig.startTime } : {}) }
+            logInstanceConfig = { fromStart: false, previous: logInstanceConfig.previous, timestamp: logInstanceConfig.timestamp, otlp, kubernetes, ...(!logInstanceConfig.fromStart ? { startTime: logInstanceConfig.startTime } : {}) }
         }
         logData.messages = []
         channelObject.instanceConfig = logInstanceConfig

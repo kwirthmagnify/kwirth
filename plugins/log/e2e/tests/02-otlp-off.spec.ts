@@ -36,7 +36,9 @@ test('with "Include OpenTelemetry logs" off, no OTLP log reaches the tab', async
 test('with the OTLP logs off, the OpenTelemetry filters are there but disabled', async () => {
     await expect(page.getByRole('combobox', { name: 'Source' })).toBeDisabled()
     await expect(page.getByRole('combobox', { name: 'Severity' })).toBeDisabled()
+    await expect(page.getByRole('combobox', { name: 'Service' })).toBeDisabled()
     await expect(page.getByRole('textbox', { name: 'Trace ID' })).toBeDisabled()
-    await expect(page.getByRole('textbox', { name: 'Attribute' })).toBeDisabled()
     await expect(page.getByPlaceholder('Filter...')).toBeEnabled()
+    // the Kubernetes ones work: the tab shows Kubernetes lines
+    for (const name of ['Namespace', 'Controller', 'Pod']) await expect(page.getByRole('combobox', { name })).toBeEnabled()
 })

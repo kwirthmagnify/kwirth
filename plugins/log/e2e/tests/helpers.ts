@@ -103,12 +103,12 @@ export interface ILogSpec {
 const attr = (k: string, v: string) => ({ key: k, value: { stringValue: v } })
 
 /*
-    Exports log records of one resource in OTLP/HTTP JSON, straight to the back, as an SDK does. The resource is
-    what ties them to a container: `container` undefined leaves k8s.container.name out.
+    Exports log records of one resource in OTLP/HTTP JSON, straight to the back, as an SDK does. Its k8s attributes
+    only name the lines (D15): each one left undefined is left out. `service` is service.name, e2e-<run> by default.
 */
-export async function exportLogs(resource: { namespace?: string, pod?: string, container?: string }, records: ILogSpec[]): Promise<void> {
+export async function exportLogs(resource: { namespace?: string, pod?: string, container?: string, service?: string }, records: ILogSpec[]): Promise<void> {
     const ns = (BigInt(Date.now()) * 1_000_000n).toString()
-    const attributes = [attr('service.name', `e2e-${RUN}`)]
+    const attributes = [attr('service.name', resource.service ?? `e2e-${RUN}`)]
     if (resource.namespace) attributes.push(attr('k8s.namespace.name', resource.namespace))
     if (resource.pod) attributes.push(attr('k8s.pod.name', resource.pod))
     if (resource.container) attributes.push(attr('k8s.container.name', resource.container))

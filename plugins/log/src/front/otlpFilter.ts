@@ -38,47 +38,55 @@ export const normalizeSeverity = (severity: string | undefined): ELogSeverity | 
 }
 
 /*
-    The tab's Warning and Error counters. A stdout line counts by its text, as it always did; an OTLP line by its
-    severity, which is what says it (its text does not carry it).
+    The tab's three counters, Info, Warning and Error: every line in exactly one. A stdout line counts by its text, as
+    it always did; an OTLP line by its severity, which is what says it (its text does not carry it). Error wins over
+    Warning (a stdout line saying both), and Info is the rest: TRACE, DEBUG, INFO, no severity, plain stdout.
 */
-export const countsAsWarning = (line: ILogLine): boolean =>
-    line.source === ELogSource.OTLP ? normalizeSeverity(line.severity) === ELogSeverity.WARN : line.text.includes('WARNING')
-
 export const countsAsError = (line: ILogLine): boolean => {
     if (line.source !== ELogSource.OTLP) return line.text.includes('ERROR')
     const level = normalizeSeverity(line.severity)
     return level === ELogSeverity.ERROR || level === ELogSeverity.FATAL
 }
 
-// 'key=value': the line has that attribute and its value contains the value (case ignored). 'key' alone: it has it.
-const matchesAttribute = (attributes: Record<string, unknown> | undefined, filter: string): boolean => {
-    if (!attributes) return false
-    const eq = filter.indexOf('=')
-    const key = (eq < 0 ? filter : filter.substring(0, eq)).trim()
-    if (!(key in attributes)) return false
-    if (eq < 0) return true
-    const value = attributes[key]
-    const text = typeof value === 'string' ? value : JSON.stringify(value)
-    return (text ?? '').toLowerCase().includes(filter.substring(eq + 1).trim().toLowerCase())
+export const countsAsWarning = (line: ILogLine): boolean =>
+    !countsAsError(line) && (line.source === ELogSource.OTLP ? normalizeSeverity(line.severity) === ELogSeverity.WARN : line.text.includes('WARNING'))
+
+export const countsAsInfo = (line: ILogLine): boolean => !countsAsError(line) && !countsAsWarning(line)
+
+// The OpenTelemetry standard attribute naming the application that emitted a record (always set by the SDKs).
+export const SERVICE_ATTRIBUTE = 'service.name'
+
+// The service of an OTLP line, '' when it carries none.
+export const serviceOf = (line: ILogLine): string => {
+    const service = line.attributes?.[SERVICE_ATTRIBUTE]
+    return typeof service === 'string' ? service : ''
 }
+
+// The services of the OTLP lines received, sorted: what the Service filter offers.
+export const servicesOf = (lines: ILogLine[]): string[] =>
+    [...new Set(lines.filter(l => l.source === ELogSource.OTLP).map(serviceOf))].sort()
 
 /*
     Whether a line passes the OpenTelemetry filters. `sources`: the ticked ones (a line with no source is a Kubernetes
-    one); `severities` with all six is no severity filter; an empty `traceId` or `attribute`, no filter on them.
+    one); `severities` with all six is no severity filter; `hiddenServices`, the services unticked (the unticked and
+    not the ticked, so that a service that starts arriving later is seen without ticking it); an empty `traceId`, no
+    filter on it. A filter on a field of OTLP leaves only OTLP lines.
 */
-export const passesOtlpFilters = (line: ILogLine, sources: ELogSource[], severities: ELogSeverity[], traceId: string, attribute: string): boolean => {
+export const passesOtlpFilters = (line: ILogLine, sources: ELogSource[], severities: ELogSeverity[], hiddenServices: string[], traceId: string): boolean => {
     const isOtlp = line.source === ELogSource.OTLP
     if (!sources.includes(isOtlp ? ELogSource.OTLP : ELogSource.KUBERNETES)) return false
+    // OTLP unticked: the filters on its fields are disabled in the bar, and a disabled filter filters nothing
+    if (!sources.includes(ELogSource.OTLP)) return true
     const bySeverity = severities.length < Object.values(ELogSeverity).length
     const byTrace = traceId.trim() !== ''
-    const byAttribute = attribute.trim() !== ''
-    if (!bySeverity && !byTrace && !byAttribute) return true
+    const byService = hiddenServices.length > 0
+    if (!bySeverity && !byTrace && !byService) return true
     if (!isOtlp) return false
+    if (byService && hiddenServices.includes(serviceOf(line))) return false
     if (bySeverity) {
         const level = normalizeSeverity(line.severity)
         if (!level || !severities.includes(level)) return false
     }
     if (byTrace && !(line.traceId ?? '').toLowerCase().includes(traceId.trim().toLowerCase())) return false
-    if (byAttribute && !matchesAttribute(line.attributes, attribute.trim())) return false
     return true
 }

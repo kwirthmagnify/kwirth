@@ -27,7 +27,7 @@ export const LogSettingsDialog: React.FC<ILogSettingsDialogProps> = ({ exportInf
                 {exportVariables(exportInfo, clusterUrl)}
             </Box>
             <Typography variant='caption' component='div' sx={{ color: 'text.secondary', mt: 1.5 }} data-testid='log-settings-attributes'>
-                A log reaches the stream of its container by these Kubernetes attributes. <code>K8S_NAMESPACE</code> and <code>K8S_POD</code> come from the downward API (<code>metadata.namespace</code> and <code>metadata.name</code>), declared before <code>OTEL_RESOURCE_ATTRIBUTES</code>; <code>k8s.container.name</code> is optional. The help (?) has the whole <code>env</code> block.
+                Every OpenTelemetry log reaches the tab, with or without Kubernetes attributes; these are optional and give each log the names of its namespace, pod and container. <code>K8S_NAMESPACE</code> and <code>K8S_POD</code> come from the downward API (<code>metadata.namespace</code> and <code>metadata.name</code>), declared before <code>OTEL_RESOURCE_ATTRIBUTES</code>; <code>k8s.container.name</code> is optional. The help (?) has the whole <code>env</code> block.
             </Typography>
             <Typography variant='caption' component='div' sx={{ color: 'text.secondary', mt: 1 }} data-testid='log-settings-note'>
                 {exportNote(exportInfo)}

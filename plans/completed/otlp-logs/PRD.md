@@ -1,7 +1,9 @@
 # Logs OTLP en el canal Log — los logs que las aplicaciones exportan, junto a los del contenedor
 
 > **Estado:** ✅ **decisiones D1–D9 y tipos de D7 validados el 2026-12-22**; D10–D14 añadidas en el QA, con
-> `ELogSeverity` e `ILogExportInfo` validados. Implementación: [PLAN.md](PLAN.md).
+> `ELogSeverity` e `ILogExportInfo` validados. D15–D18 (`plugin/log@0.3.1`): OTLP desacoplado de Kubernetes, switch de
+> Kubernetes, filtros de la barra y contadores, con los campos `kubernetes` y `controller` validados.
+> Implementación: [PLAN.md](PLAN.md).
 > Viene de la siguiente fase anunciada en `plans/completed/trace-viewer/PRD.md` §11.
 
 ## 1. Resumen ejecutivo
@@ -66,8 +68,8 @@ que el Start.
 
 - **RF1.** Si el provider `otel` está instalado, al arrancar una pestaña log se suscribe a la señal `logs`; si no lo
   está, la pestaña arranca igual, solo con Kubernetes, sin error ni aviso.
-- **RF2.** Un log OTLP se muestra en la pestaña si su resource casa con un asset seleccionado: mismo
-  `k8s.namespace.name` y `k8s.pod.name`, y mismo `k8s.container.name` cuando lo trae (D3).
+- **RF2.** ~~Un log OTLP se muestra en la pestaña si su resource casa con un asset seleccionado (D3).~~ Desde 0.3.1
+  (D15): todo log OTLP se muestra en la pestaña, case o no con lo seleccionado.
 - **RF3.** Cada línea OTLP se distingue de las de stdout (D5) y muestra su severidad.
 - **RF4.** El texto de la línea es el `body` (texto tal cual; si es estructurado, en JSON compacto). Los atributos y
   el `traceId` no se pintan en la línea en esta fase (D6).
@@ -142,21 +144,46 @@ que el Start.
   severidad libre de los exportadores se normaliza a esos seis niveles, y una que no encaja solo se ve con todos
   marcados), **Trace ID** (contiene) y **Attribute** (`clave=valor` contiene, `clave` sola = la tiene). Con un
   filtro de severidad, traza o atributo activo, las líneas de stdout se ocultan. Estado local de la pestaña, no se
-  guarda. Tipo nuevo validado: `ELogSeverity`.
+  guarda. Tipo nuevo validado: `ELogSeverity`. **En 0.3.1 lo sustituye D17** (fuera Attribute; entran Service y los
+  filtros de Kubernetes).
 - **D12. `attributes` lleva también los del resource** (los del record ganan en una clave repetida): `service.name`
   y casi todo lo que se filtra está en el resource.
 - **D13. Contadores.** Warning y Error cuentan una línea OTLP por su severidad normalizada (FATAL cuenta como
-  error), no por su texto; las de stdout, por su texto como siempre.
+  error), no por su texto; las de stdout, por su texto como siempre. **En 0.3.1 lo amplía D18** (tres grupos).
 - **D14. ⋮ con Settings y pantalla completa, como Traces.** El ⋮ al final de la barra abre **Settings**: las
   variables de exportación de solo lectura, con `OTEL_RESOURCE_ATTRIBUTES` y los atributos k8s. El endpoint lo
   calcula el back (el Service de este Kwirth, bien también por un router) y lo manda en un START propio al crear la
   instancia (`ILogExportInfo`, validado; `exportEndpoint.ts` es una copia del de Traces). En pantalla completa,
   `ChannelAppBar` con ☰ y un drawer con las versiones de Log y Kwirth.
+- **D15. OTLP no es Kubernetes** (0.3.1, 2026-12-22; **sustituye a D3**). Un log OTLP no se asocia a ningún
+  contenedor ni se valida contra los recursos seleccionados: llega a la pestaña todo lo que el provider entrega, con o
+  sin atributos `k8s.*`, de dentro o de fuera del cluster. Los recursos del selector son los de los logs de
+  Kubernetes. Los `k8s.*` del resource, cuando vienen, solo dan nombre a la línea (Show names).
+- **D16. Kubernetes también se puede apagar** (0.3.1, 2026-12-22). En el Start dialog, *Include Kubernetes logs* e
+  *Include OpenTelemetry logs*: uno, otro o los dos (con ninguno, OK deshabilitado). Campo `kubernetes?: boolean` en
+  `ILogInstanceConfig` (validado; ausente = true). Con Kubernetes apagado se deshabilita lo que es solo de Kubernetes
+  (Start Diagnostics, from now on, container start, start time, previous, follow); Max messages, Show names y el
+  timestamp siguen activos porque también valen para OTLP. El back no abre streams de Kubernetes y el front no pinta
+  los avisos "Container ADDED/DELETED" (por el `event` de la señal). Diálogo con contenido fijo de 560×430.
+- **D17. Filtros de la barra** (0.3.1, 2026-12-22; **sustituye a D11**). Source; **Namespace / Controller / Pod**
+  sobre las líneas de Kubernetes; **Severity / Service / Trace ID** sobre las OTLP. Fuera Attribute. Service es el
+  `service.name` del resource (`''` = *(no service)*). Controller lo lee el back del owner del pod
+  (`readNamespacedPod`, cacheado por pod; un ReplicaSet con el `pod-template-hash` se sube a `Deployment/<name>`) y
+  viaja en `ILogMessage.controller` (campo validado; ausente = *(no controller)*). Los multi-select guardan los
+  valores **desmarcados**, así que lo que llega después sale marcado. Un filtro en uso sobre un campo de un origen
+  oculta las líneas del otro; los de un origen se deshabilitan cuando ese origen no está a la vista (apagado en el
+  Start o desmarcado en Source), y entonces no filtran. Namespace → Controller → Pod en **cascada**: un valor sale
+  desmarcado y deshabilitado cuando todas sus líneas ya las oculta el de arriba (por todas, no por una: el mismo
+  nombre puede vivir en dos namespaces), y vuelve como estaba al remarcar el de arriba. Los avisos SIGNAL del core no
+  aportan valores ni se filtran.
+- **D18. Contadores en tres grupos** (0.3.1, 2026-12-22; amplía D13). A la izquierda de la barra: **Lines**, y
+  **Info / Warning / Error** con icono y número. Cada línea cae en uno solo (Error gana a Warning; Info es el resto),
+  así que los tres suman Lines.
 
 ## 9. Lo que hay que decir en voz alta
 
-- **Sin atributos de Kubernetes no se ve nada.** Es la condición más probable de "no salen mis logs OTLP". La guía
-  tiene que dar el bloque de `env` con la downward API:
+- ~~**Sin atributos de Kubernetes no se ve nada.**~~ Desde D15 se ve todo; los atributos solo dan nombre a la línea.
+  La guía sigue dando el bloque de `env` con la downward API:
   ```yaml
   - name: POD_NAME
     valueFrom: { fieldRef: { fieldPath: metadata.name } }
@@ -170,8 +197,11 @@ que el Start.
 - **No todas las SDK exportan logs por defecto.** Java agent sí (2.x); Python necesita
   `OTEL_PYTHON_LOGGING_AUTO_INSTRUMENTATION_ENABLED=true`; Node necesita instrumentar su logger (pino, winston,
   bunyan) además del SDK de logs. La guía lo resume.
-- **Volumen.** Sin filtro en el provider (D4), cada pestaña log recibe todos los logs OTLP del cluster y descarta los
-  que no son suyos. Con pocas pestañas y volúmenes normales no importa; con mucho tráfico OTLP, es CPU del back.
+- **Volumen.** Sin filtro en el provider (D4), cada pestaña log recibe todos los logs OTLP que llegan, y desde D15
+  los manda todos al front (los filtros son del front). Con pocas pestañas y volúmenes normales no importa; con mucho
+  tráfico OTLP, es CPU del back y red hacia el navegador.
+- **Autorización** (D15). Los filtros de objetos del usuario no limitan los logs OTLP: quien puede arrancar una
+  pestaña log ve todo lo que recibe el provider. La guía de admin lo dice.
 - **Sin histórico.** Lo exportado antes de abrir la pestaña no se ve, a diferencia de stdout (`fromStart`).
 
 ## 10. Criterios de aceptación
@@ -179,23 +209,33 @@ que el Start.
 1. Sin provider `otel`, el canal log se comporta exactamente como hoy (e2e existente en verde).
 2. Con el provider y una aplicación que exporta logs OTLP con atributos k8s, al abrir su pod se ven sus logs OTLP en
    vivo, con su severidad y la marca OTLP.
-3. Un log OTLP de otro pod, o sin atributos k8s, no aparece.
-4. Un record sin `k8s.container.name` aparece en el contenedor del pod (D3).
+3. ~~Un log OTLP de otro pod, o sin atributos k8s, no aparece.~~ Desde D15: aparece (e2e).
+4. ~~Un record sin `k8s.container.name` aparece en el contenedor del pod (D3).~~ Desde D15: aparece, con container
+   vacío (harness).
 5. Con el switch de D2 apagado, no llega ningún log OTLP a esa pestaña.
 6. Pausa, orden y límites funcionan igual con líneas OTLP.
 7. Parar la pestaña cancela la suscripción al provider (harness).
-8. Los cuatro filtros de D11 dejan ver solo lo marcado, y salen deshabilitados con el switch de D2 apagado (e2e).
+8. Los filtros de D17 dejan ver solo lo marcado, se deshabilitan con su origen fuera de la vista, y la cascada
+   Namespace → Controller → Pod deshabilita lo que el de arriba ya oculta (e2e).
 9. Con timestamps, el tiempo encabeza la línea OTLP; sin ellos, las marcas (e2e).
 
 ## 11. Abierto
 
-Nada: D1–D14 validadas y entregadas en `plugin/log@0.3.0`.
+Nada: D1–D14 validadas y entregadas en `plugin/log@0.3.0`; D15–D18 en `plugin/log@0.3.1`.
 
 **Backlog (fuera de esta fase):**
-- Clic en una línea OTLP → su detalle (atributos, traceId) y salto a la traza en Traces. Hoy los atributos solo
-  se ven a través del filtro Attribute.
+- Clic en una línea OTLP → su detalle (atributos, traceId) y salto a la traza en Traces. Desde 0.3.1, sin el filtro
+  Attribute, los atributos no se ven en ningún sitio.
 - Filtro por atributos de resource en el provider `otel`, si el volumen lo pide.
 - `exportEndpoint.ts` (back) y `exportInfo` (front) están copiados en Log y Traces: moverlos a
   `kwirth-common-back`/`kwirth-common-front` cuando haya otro consumidor (metrics OTLP lo será) o se toquen.
-- Un log OTLP que llega en el primer momento tras Start, antes de que se abra el stream de su contenedor, se
-  descarta (D3). Si molesta, guardar unos segundos los que no tienen destino.
+- **START sin recursos con Kubernetes apagado (D16).** Una pestaña solo OTLP sigue mandando en el START los recursos
+  del selector, porque el core rechaza un START de log sin ellos. Probado contra dev el 2026-12-22: sin recursos (vistas
+  namespace, none y cluster) y con un namespace inexistente, `Access denied: there are no filters that match requested
+  instance config`; con un pod inexistente, `Instance Config accepted` y después `Access denied … (or pod does not
+  exsist)`, sin ningún `addObject`. Efectos hoy:
+  - el core sigue mandando los avisos ADD/DELETE (el front los oculta);
+  - la instancia del back se crea en el primer `addObject`, así que **una selección sin pods deja la pestaña sin OTLP**.
+
+  Arreglarlo pide tocar el core (back: aceptar un START sin recursos para un canal que lo declare; front: que el canal
+  pueda pedir arrancar sin recursos), con tipos nuevos a validar.

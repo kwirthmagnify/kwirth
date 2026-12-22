@@ -6,6 +6,7 @@ export interface ILogInstanceConfig {
     fromStart: boolean
     startTime?: number
     otlp?: boolean                 // include the logs the applications export through the otel provider (absent = true)
+    kubernetes?: boolean           // stream the containers' stdout/stderr from Kubernetes (absent = true)
 }
 
 // Where a line comes from.
@@ -36,6 +37,7 @@ export interface ILogMessage extends IInstanceMessage {
     namespace: string
     pod: string
     container: string
+    controller?: string            // Kubernetes lines: the pod's controller, '<Kind>/<name>' (Deployment/shop); absent when it has none
     source?: ELogSource            // absent = KUBERNETES (what the back sent before)
     severity?: string              // OTLP severityText, or the name of its severityNumber
     traceId?: string               // OTLP: the span the log was written in (not drawn yet)

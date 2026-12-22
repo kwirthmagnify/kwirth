@@ -2,10 +2,12 @@ import React, { useEffect, useRef, useState } from 'react'
 import { ILogLine, ILogData, LogData } from './LogData'
 import { Box, Card, CardContent, CardHeader, Checkbox, Drawer, IconButton, InputAdornment, ListItemIcon, ListItemText, Menu, MenuItem, MenuList, Select, Stack, TextField, Typography, useTheme } from '@mui/material'
 import { ChannelAppBar, ChannelNotStarted, IContentProps, cleanANSI } from '@kwirthmagnify/kwirth-common-front'
-import { Error, Menu as MenuIcon, MoreVert, Settings, Subject, Warning } from '@mui/icons-material'
+import { Error, Info, Menu as MenuIcon, MoreVert, Settings, Subject, Warning } from '@mui/icons-material'
 import { ILogConfig, LogConfig } from './LogConfig'
 import { ELogSeverity, ELogSource } from '../common/LogTypes'
-import { countsAsError, countsAsWarning, normalizeSeverity, passesOtlpFilters } from './otlpFilter'
+import { countsAsError, countsAsInfo, countsAsWarning, normalizeSeverity, passesOtlpFilters, servicesOf } from './otlpFilter'
+import { controllersHiddenBy, controllersOf, namespacesOf, passesKubeFilters, podsHiddenBy, podsOf } from './kubeFilter'
+import { HiddenValuesSelect } from './HiddenValuesSelect'
 import { LogSettingsDialog } from './LogSettingsDialog'
 import { version as VERSION } from '../../package.json'
 
@@ -30,14 +32,30 @@ const LogTabContent: React.FC<IContentProps> = (props: IContentProps) => {
     // the OpenTelemetry filters: usable only when the tab was started including the OTLP logs
     const [sourceFilter, setSourceFilter] = useState<ELogSource[]>(ALL_SOURCES)
     const [severityFilter, setSeverityFilter] = useState<ELogSeverity[]>(ALL_SEVERITIES)
+    // the services UNticked: a service that starts arriving later is seen without ticking it
+    const [hiddenServices, setHiddenServices] = useState<string[]>([])
     const [traceFilter, setTraceFilter] = useState('')
-    const [attributeFilter, setAttributeFilter] = useState('')
     const otlpEnabled = props.channelObject.instanceConfig?.otlp !== false
+    // the filters on the OTLP fields (severity, service, trace): only while OTLP lines are being shown
+    const otlpShown = otlpEnabled && logData.started && sourceFilter.includes(ELogSource.OTLP)
+    // the services the Service filter offers: those of the OTLP lines received ('' = a record with no service.name)
+    const services = servicesOf(logData.messages)
+    const serviceLabel = (service: string): string => service === '' ? '(no service)' : service
+    // the Kubernetes filters (namespace, controller, pod): only while Kubernetes lines are being shown
+    const [hiddenNamespaces, setHiddenNamespaces] = useState<string[]>([])
+    const [hiddenControllers, setHiddenControllers] = useState<string[]>([])
+    const [hiddenPods, setHiddenPods] = useState<string[]>([])
+    const kubernetesEnabled = props.channelObject.instanceConfig?.kubernetes !== false
+    const kubernetesShown = kubernetesEnabled && logData.started && sourceFilter.includes(ELogSource.KUBERNETES)
     const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null)
     const [settingsOpen, setSettingsOpen] = useState(false)
 
-    const adornmentSelected = { margin: 0, borderWidth: 1, borderStyle: 'solid', borderColor: theme.palette.divider, paddingLeft: 3, paddingRight: 3, color: theme.palette.background.default, backgroundColor: theme.palette.text.primary, cursor: 'pointer' }
-    const adornmentNotSelected = { margin: 0, borderWidth: 1, borderStyle: 'solid', borderColor: theme.palette.divider, backgroundColor: theme.palette.background.default, color: theme.palette.text.primary, paddingLeft: 3, paddingRight: 3, cursor: 'pointer' }
+    // the .* and Aa toggles of the filter: as tall as its text field, and square, both the same width
+    const adornment = { margin: 0, height: 22, width: 22, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', boxSizing: 'border-box', borderWidth: 1, borderStyle: 'solid', borderColor: theme.palette.divider, borderRadius: '2px', padding: '0 3px', fontSize: 12, letterSpacing: 0, cursor: 'pointer', userSelect: 'none' } as const
+    // a counter of the bar: icon and number on one line, never squeezed by the filters
+    const counterSx = { mr: 2, whiteSpace: 'nowrap', flexShrink: 0, display: 'inline-flex', alignItems: 'center' } as const
+    const adornmentSelected = { ...adornment, color: theme.palette.background.default, backgroundColor: theme.palette.text.primary }
+    const adornmentNotSelected = { ...adornment, backgroundColor: theme.palette.background.default, color: theme.palette.text.primary }
 
     useEffect(() => {
         if (logBoxRef.current) setLogBoxTop(logBoxRef.current.getBoundingClientRect().top)
@@ -52,7 +70,8 @@ const LogTabContent: React.FC<IContentProps> = (props: IContentProps) => {
     if (!logData) return <pre></pre>
 
     const formatLogLine = (logLine: ILogLine) => {
-        if (!logLine.pod) return <span>{cleanANSI(logLine.text)}</span>
+        // a line with no pod is a notice of the tab; an OTLP line may have none (no Kubernetes attributes, D15) and is a line
+        if (!logLine.pod && logLine.source !== ELogSource.OTLP) return <span>{cleanANSI(logLine.text)}</span>
 
         if (filter !== '') {
             if (filterCasing) {
@@ -75,9 +94,10 @@ const LogTabContent: React.FC<IContentProps> = (props: IContentProps) => {
                 }
             }
         }
-        if (otlpEnabled && !passesOtlpFilters(logLine, sourceFilter, severityFilter, traceFilter, attributeFilter)) return <></>
+        if (otlpEnabled && !passesOtlpFilters(logLine, sourceFilter, severityFilter, hiddenServices, traceFilter)) return <></>
+        if (kubernetesEnabled && !passesKubeFilters(logLine, sourceFilter, hiddenNamespaces, hiddenControllers, hiddenPods)) return <></>
 
-        if (logConfig.showNames) {
+        if (logConfig.showNames && logLine.pod) {
             return <>
                 <span style={{ color: 'green' }}>{logLine.pod + ' '}</span>
                 <span style={{ color: 'blue' }}>{logLine.container + ' '}</span>
@@ -183,21 +203,17 @@ const LogTabContent: React.FC<IContentProps> = (props: IContentProps) => {
                         <Stack direction='row' sx={{
                             alignItems: 'center'
                         }}>
-                            <Typography sx={{
-                                mr: 4
-                            }}><b>Lines:</b> {logData.messages.length}</Typography>
-                            <Typography sx={{
-                                mr: 4
-                            }}><Warning fontSize='small' sx={{ mb: 0.25, color: 'warning.main' }} /><b>&nbsp;Warning:</b> {logData.messages.filter(countsAsWarning).length}</Typography>
-                            <Typography sx={{
-                                mr: 4
-                            }}><Error fontSize='small' sx={{ mb: 0.25, color: 'error.main' }} /><b>&nbsp;Error:</b> {logData.messages.filter(countsAsError).length}</Typography>
+                            <Typography sx={counterSx} data-testid='log-count-lines'><b>Lines:</b>&nbsp;{logData.messages.length}</Typography>
+                            {/* the three counters cover every line, each in one: Info, Warning, Error (otlpFilter) */}
+                            <Typography sx={counterSx} data-testid='log-count-info'><Info fontSize='small' sx={{ mb: 0.25, color: 'info.main' }} />&nbsp;{logData.messages.filter(countsAsInfo).length}</Typography>
+                            <Typography sx={counterSx} data-testid='log-count-warning'><Warning fontSize='small' sx={{ mb: 0.25, color: 'warning.main' }} />&nbsp;{logData.messages.filter(countsAsWarning).length}</Typography>
+                            <Typography sx={counterSx} data-testid='log-count-error'><Error fontSize='small' sx={{ mb: 0.25, color: 'error.main' }} />&nbsp;{logData.messages.filter(countsAsError).length}</Typography>
                             <Typography sx={{ flexGrow: 1 }} />
-                            <Select<ELogSource[]> variant='standard' size='small' multiple displayEmpty disabled={!otlpEnabled}
+                            <Select<ELogSource[]> variant='standard' size='small' multiple displayEmpty disabled={!otlpEnabled || !kubernetesEnabled || !logData.started}
                                 value={ALL_SOURCES.filter(s => sourceFilter.includes(s))}
                                 onChange={(e) => setSourceFilter(e.target.value as ELogSource[])}
                                 renderValue={(sel) => sel.length === ALL_SOURCES.length ? 'All sources' : sel.length === 0 ? 'No source' : sel.map(s => SOURCE_NAMES[s]).join(', ')}
-                                SelectDisplayProps={{ 'aria-label': 'Source' }} sx={{ width: 160, mr: 2 }}>
+                                SelectDisplayProps={{ 'aria-label': 'Source' }} sx={{ width: 130, mr: 1.5 }}>
                                 {ALL_SOURCES.map(s => (
                                     <MenuItem key={s} value={s} dense>
                                         <Checkbox size='small' checked={sourceFilter.includes(s)} />
@@ -205,11 +221,19 @@ const LogTabContent: React.FC<IContentProps> = (props: IContentProps) => {
                                     </MenuItem>
                                 ))}
                             </Select>
-                            <Select<ELogSeverity[]> variant='standard' size='small' multiple displayEmpty disabled={!otlpEnabled}
+                            <HiddenValuesSelect label='Namespace' plural='namespaces' values={namespacesOf(logData.messages)} hidden={hiddenNamespaces} setHidden={setHiddenNamespaces}
+                                disabled={!kubernetesShown} width={120} empty='No Kubernetes logs yet' />
+                            <HiddenValuesSelect label='Controller' plural='controllers' values={controllersOf(logData.messages)} hidden={hiddenControllers} setHidden={setHiddenControllers}
+                                disabled={!kubernetesShown} width={120} labelOf={c => c === '' ? '(no controller)' : c} empty='No Kubernetes logs yet'
+                                disabledValues={controllersHiddenBy(logData.messages, hiddenNamespaces)} />
+                            <HiddenValuesSelect label='Pod' plural='pods' values={podsOf(logData.messages)} hidden={hiddenPods} setHidden={setHiddenPods}
+                                disabled={!kubernetesShown} width={120} empty='No Kubernetes logs yet'
+                                disabledValues={podsHiddenBy(logData.messages, hiddenNamespaces, hiddenControllers)} />
+                            <Select<ELogSeverity[]> variant='standard' size='small' multiple displayEmpty disabled={!otlpShown}
                                 value={ALL_SEVERITIES.filter(s => severityFilter.includes(s))}
                                 onChange={(e) => setSeverityFilter(e.target.value as ELogSeverity[])}
                                 renderValue={(sel) => sel.length === ALL_SEVERITIES.length ? 'All severities' : sel.length === 0 ? 'No severity' : sel.join(', ')}
-                                SelectDisplayProps={{ 'aria-label': 'Severity' }} sx={{ width: 150, mr: 2 }}>
+                                SelectDisplayProps={{ 'aria-label': 'Severity' }} sx={{ width: 130, mr: 1.5 }}>
                                 {ALL_SEVERITIES.map(s => (
                                     <MenuItem key={s} value={s} dense>
                                         <Checkbox size='small' checked={severityFilter.includes(s)} />
@@ -217,21 +241,19 @@ const LogTabContent: React.FC<IContentProps> = (props: IContentProps) => {
                                     </MenuItem>
                                 ))}
                             </Select>
-                            <TextField value={traceFilter} onChange={(e) => setTraceFilter(e.target.value)} disabled={!otlpEnabled} size='small' variant='standard'
-                                placeholder='Trace ID...' slotProps={{ htmlInput: { 'aria-label': 'Trace ID' } }} sx={{ width: 150, mr: 2 }} />
-                            <TextField value={attributeFilter} onChange={(e) => setAttributeFilter(e.target.value)} disabled={!otlpEnabled} size='small' variant='standard'
-                                placeholder='attribute=value' slotProps={{ htmlInput: { 'aria-label': 'Attribute' } }} sx={{ width: 180, mr: 2 }} />
+                            <HiddenValuesSelect label='Service' plural='services' values={services} hidden={hiddenServices} setHidden={setHiddenServices}
+                                disabled={!otlpShown} width={130} labelOf={serviceLabel} empty='No OpenTelemetry logs yet' />
+                            <TextField value={traceFilter} onChange={(e) => setTraceFilter(e.target.value)} disabled={!otlpShown} size='small' variant='standard'
+                                placeholder='Trace ID...' slotProps={{ htmlInput: { 'aria-label': 'Trace ID' } }} sx={{ width: 120, mr: 1.5 }} />
                             <TextField value={filter} onChange={(e: any) => setFilter(e.target?.value)} disabled={!logData.started} size='small' variant='standard' placeholder='Filter...'
+                                sx={{ width: 150 }}
                                 slotProps={{
                                     input: {
-                                        endAdornment: <>
-                                            <InputAdornment position='start' onClick={() => logData.started && setFilterRegex(!filterRegex)} sx={{ m: 0 }}>
-                                                <Typography sx={filterRegex ? adornmentSelected : adornmentNotSelected}>.*</Typography>
+                                        endAdornment:
+                                            <InputAdornment position='end' sx={{ m: 0, gap: '2px', height: 'auto', maxHeight: 'none' }}>
+                                                <Typography component='span' onClick={() => logData.started && setFilterRegex(!filterRegex)} sx={filterRegex ? adornmentSelected : adornmentNotSelected}>.*</Typography>
+                                                <Typography component='span' onClick={() => logData.started && setFilterCasing(!filterCasing)} sx={filterCasing ? adornmentSelected : adornmentNotSelected}>Aa</Typography>
                                             </InputAdornment>
-                                            <InputAdornment position='start' onClick={() => logData.started && setFilterCasing(!filterCasing)} sx={{ m: 0, ml: 1 }}>
-                                                <Typography sx={filterCasing ? adornmentSelected : adornmentNotSelected}>Aa</Typography>
-                                            </InputAdornment>
-                                        </>
                                     }
                                 }}
                             />

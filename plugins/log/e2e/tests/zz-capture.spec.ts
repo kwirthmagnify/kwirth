@@ -31,6 +31,8 @@ test('capture: log guide images', async ({ page }) => {
     await expect(dialog.getByRole('switch', { name: 'Include OpenTelemetry logs' })).toBeChecked()
     await settle(page)
     await dialog.screenshot({ path: `${IMG}/channel-log-setup.png` })
+    // the guide's example of a multi-container stream asks for Show names on
+    await dialog.getByRole('checkbox', { name: 'Show names' }).check()
     await dialog.getByRole('button', { name: 'OK', exact: true }).click()
     await expect(page.getByTestId('channel-not-started')).toBeHidden({ timeout: 20000 })
 
@@ -53,6 +55,9 @@ test('capture: log guide images', async ({ page }) => {
         previous = now
         expect(held).toBe(true)
     }).toPass({ timeout: 60000, intervals: [3000] })
+    // the containers' lines alone, before the OpenTelemetry logs below: the running channel of the guide
+    await settle(page)
+    await page.screenshot({ path: `${IMG}/channel-log-running.png` })
     await exportLogs(pod, [
         { body: 'cache size above 90%, evicting the oldest entries', severityText: 'WARN', attributes: { 'dns.zone': 'cluster.local' } },
         { body: 'forward to 1.1.1.1 failed: i/o timeout', severityText: 'ERROR', traceId: '4bf92f3577b34da6a3ce929d0e0e4736', attributes: { 'dns.zone': 'example.com' } },
@@ -62,7 +67,7 @@ test('capture: log guide images', async ({ page }) => {
     await expect(page.getByText(last)).toBeVisible({ timeout: 15000 })
     // the half hour of history before them pushes the view: down to the last line
     await page.getByText(last).scrollIntoViewIfNeeded()
-    await expect(page.getByText(/Error: [1-9]/)).toBeVisible()      // the OTLP errors count
+    await expect(page.getByTestId('log-count-error')).toHaveText(/[1-9]/)      // the OTLP errors count
     await settle(page)
     await page.screenshot({ path: `${IMG}/channel-log-otlp.png` })
 

@@ -62,6 +62,7 @@ const open = async (opts: { noProvider?: boolean, data?: Partial<ILogInstanceCon
     const ws = fake as unknown as WebSocket
     const config = instanceConfig(opts.data)
     for (const [ns, pod, container] of opts.containers ?? [['default', 'shop-7d9f', 'shop']]) await channel.addObject(ws, config, ns, pod, container)
+    await wait(10)      // the stream opens once the pod's controller is read (a promise away)
     const deliver = (data: unknown) => provider.subscriptions.at(-1)!.subscriber.processProviderEvent('otel', delivery(data))
     return { channel, ws, fake, provider, logApi, config, deliver }
 }
@@ -100,6 +101,23 @@ test('with the switch off (otlp: false) it does not subscribe', async () => {
     channel.cleanup()
 })
 
+test('with Kubernetes off (kubernetes: false) no Kubernetes stream is opened, and the OTLP records still find their container', async () => {
+    const { channel, fake, logApi, provider, deliver } = await open({ data: { kubernetes: false } })
+    assert.equal(logApi.streams.length, 0, 'no Kubernetes stream')
+    assert.equal(provider.subscriptions.length, 1, 'the OTLP subscription is there')
+    deliver(shopEvent)
+    await flush()
+    assert.equal(fake.lines().length, 4, 'the four records of shop')
+    assert.ok(fake.lines().every(l => l.source === ELogSource.OTLP))
+    channel.cleanup()
+})
+
+test('with kubernetes absent the Kubernetes stream is opened, as before the switch existed', async () => {
+    const { channel, logApi } = await open()
+    assert.equal(logApi.streams.length, 1)
+    channel.cleanup()
+})
+
 test('it subscribes once per instance, to the logs signal only, with no service filter', async () => {
     const { channel, provider } = await open({ containers: [['default', 'shop-7d9f', 'shop'], ['default', 'shop-7d9f', 'istio-proxy']] })
     assert.equal(provider.subscriptions.length, 1, 'a second container of the same tab is not a second subscription')
@@ -107,16 +125,17 @@ test('it subscribes once per instance, to the logs signal only, with no service 
     channel.cleanup()
 })
 
-test('an OTLP record of a followed container goes out as its line after the flush; another pod\'s does not', async () => {
+test('every OTLP record goes out as a line after the flush, whatever its pod: OTLP is not Kubernetes (D15)', async () => {
     const { channel, fake, deliver } = await open()
     deliver(shopEvent)
     deliver(workerEvent)
     assert.equal(fake.lines().length, 0, 'nothing before the flush')
     await flush()
     const lines = fake.lines()
-    assert.equal(lines.length, 4, 'the four records of shop, none of worker')
-    assert.deepEqual(lines.map(l => [l.source, l.severity, l.container, l.instance]), [
-        [ELogSource.OTLP, 'ERROR', 'shop', 'i1'], [ELogSource.OTLP, 'INFO', 'shop', 'i1'], [ELogSource.OTLP, 'DEBUG', 'shop', 'i1'], [ELogSource.OTLP, 'WARN', 'shop', 'i1']
+    assert.equal(lines.length, 5, 'the four records of shop and the one of worker, a pod the tab does not follow')
+    assert.deepEqual(lines.map(l => [l.source, l.severity, l.pod, l.container, l.instance]), [
+        [ELogSource.OTLP, 'ERROR', 'shop-7d9f', 'shop', 'i1'], [ELogSource.OTLP, 'INFO', 'shop-7d9f', 'shop', 'i1'], [ELogSource.OTLP, 'DEBUG', 'shop-7d9f', 'shop', 'i1'], [ELogSource.OTLP, 'WARN', 'shop-7d9f', 'shop', 'i1'],
+        [ELogSource.OTLP, 'WARN', 'worker-1', '', 'i1']
     ])
     assert.equal(lines[0].text, 'payment failed: card declined')
     assert.equal(lines[0].traceId, '5b8efff798038103d269b633813fc60c')
@@ -138,6 +157,29 @@ test('the stdout path is untouched: a chunk of the Kubernetes stream goes out wi
     const [line] = fake.lines()
     assert.equal(line.text, 'hello from stdout\n')
     assert.equal(line.source, undefined)
+    assert.equal(line.controller, undefined, 'no Kubernetes API in this channel: no controller')
+    channel.cleanup()
+})
+
+test('a stdout line carries its pod\'s controller, read once per pod from the Kubernetes API', async () => {
+    const logApi = fakeLogApi()
+    const reads: string[] = []
+    const coreApi = {
+        readNamespacedPod: ({ name, namespace }: { name: string, namespace: string }) => {
+            reads.push(`${namespace}/${name}`)
+            return Promise.resolve({ metadata: { ownerReferences: [{ kind: 'ReplicaSet', name: 'shop-7d9f', controller: true }], labels: { 'pod-template-hash': '7d9f' } } })
+        }
+    }
+    const channel = new LogChannel({ logApi: logApi.api, coreApi: coreApi as never }, {} as never)
+    const fake = new FakeSocket()
+    const config = instanceConfig()
+    await channel.addObject(fake as unknown as WebSocket, config, 'default', 'shop-7d9f-x1', 'shop')
+    await channel.addObject(fake as unknown as WebSocket, config, 'default', 'shop-7d9f-x1', 'istio-proxy')
+    await wait(10)
+    logApi.streams[0].write('hello\n')
+    await wait(20)
+    assert.equal(fake.lines()[0].controller, 'Deployment/shop')
+    assert.deepEqual(reads, ['default/shop-7d9f-x1'], 'two containers of the same pod: one read')
     channel.cleanup()
 })
 
@@ -151,7 +193,7 @@ test('in pause what arrives is dropped, as stdout; after continue it flows again
     deliver(workerEvent)
     deliver(shopEvent)
     await flush()
-    assert.equal(fake.lines().length, 4)
+    assert.equal(fake.lines().length, 5, 'worker\'s one and shop\'s four: every record (D15)')
     channel.cleanup()
 })
 

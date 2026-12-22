@@ -7,6 +7,7 @@ import { PassThrough } from 'stream'
 import { Request, Response } from 'express'
 import { ILogExportInfo, ILogInstanceConfig, ILogMessage } from '../common/LogTypes'
 import { otlpLines } from './otlp'
+import { controllerOf } from './controller'
 import { inClusterEndpoint } from './exportEndpoint'
 
 const OTEL_PROVIDER = 'otel'
@@ -67,9 +68,9 @@ class LogChannel implements IChannel {
     // ── OTLP logs (PRD otlp-logs) ────────────────────────────────────────────────────────────────────────────
 
     /*
-        Subscribes a new instance to the otel provider's 'logs' signal, one space per instance and no service filter
-        (D4: the channel keeps what belongs to its containers). Without the provider, or with the tab's switch off,
-        nothing at all: no error, no notice (RF1).
+        Subscribes a new instance to the otel provider's 'logs' signal, one space per instance and no service filter:
+        every record reaches the tab (D15). Without the provider, or with the tab's switch off, nothing at all: no
+        error, no notice (RF1).
     */
     private subscribeOtlp = (instance: IInstance, config: ILogInstanceConfig): void => {
         if (config.otlp === false) return
@@ -116,11 +117,33 @@ class LogChannel implements IChannel {
         }
     }
 
+    /*
+        The controller of a pod (controller.ts), read once per pod: a pod never changes owner. Without the API, or when
+        it refuses, no controller: the line goes without it (a refusal is not kept, the next stream of the pod retries).
+    */
+    private controllers = new Map<string, Promise<string | undefined>>()
+    private controllerFor = async (namespace: string, pod: string): Promise<string | undefined> => {
+        const key = `${namespace}/${pod}`
+        let controller = this.controllers.get(key)
+        if (!controller) {
+            controller = this.clusterInfo.coreApi
+                ? this.clusterInfo.coreApi.readNamespacedPod({ name: pod, namespace }).then(controllerOf, () => { this.controllers.delete(key); return undefined })
+                : Promise.resolve(undefined)
+            this.controllers.set(key, controller)
+        }
+        return controller
+    }
+
     // What the provider delivers: { last: { event: { data } } }. In pause it is dropped, as stdout is (sendBatch).
     private receiveOtlp = (instance: IInstance, obj: unknown): void => {
         if (!instance.otlp || instance.paused) return
         const data = (obj as { last?: { event?: { data?: unknown } } } | undefined)?.last?.event?.data
-        const lines = otlpLines(data, instance.assets.map(a => a.msg), instance.timestamps)
+        // OTLP is not Kubernetes (D15): every record goes to the tab, matched against none of its containers
+        const template: ILogMessage = {
+            action: EInstanceMessageAction.NONE, flow: EInstanceMessageFlow.UNSOLICITED, instance: instance.instanceId,
+            type: EInstanceMessageType.DATA, channel: EInstanceMessageChannel.LOG, namespace: '', pod: '', container: '', text: '', msgtype: 'logmessage'
+        }
+        const lines = otlpLines(data, template, instance.timestamps)
         if (lines.length === 0) return
         const pending = instance.otlp.pending
         pending.push(...lines)
@@ -261,10 +284,15 @@ class LogChannel implements IChannel {
                 void this.sendExportInfo(webSocket, instanceConfig)
             }
 
-            const logStream: PassThrough = new stream.PassThrough()
+            /*
+                With Kubernetes off (only OpenTelemetry logs) the asset is still registered, since it is what an OTLP
+                record is matched against (otlpLines), but no Kubernetes stream is opened for it.
+            */
+            const logConfig = instanceConfig.data as ILogInstanceConfig
+            const kubernetes = logConfig.kubernetes !== false
             const asset: IAsset = {
                 podNamespace, podName, containerName,
-                passThroughStream: logStream,
+                passThroughStream: kubernetes ? new stream.PassThrough() : undefined,
                 msg: {
                     action: EInstanceMessageAction.NONE, flow: EInstanceMessageFlow.UNSOLICITED,
                     namespace: podNamespace, instance: instance.instanceId, type: EInstanceMessageType.DATA,
@@ -273,6 +301,10 @@ class LogChannel implements IChannel {
                 }
             }
             instance.assets.push(asset)
+            if (!kubernetes) return
+            // the pod's controller travels in every line of its stream, for the tab's Controller filter
+            const controller = await this.controllerFor(podNamespace, podName)
+            if (controller) asset.msg.controller = controller
 
             if (!asset.passThroughStream) {
                 this.sendChannelSignal(webSocket, ESignalMessageLevel.ERROR, 'Passthrough could not be established', instanceConfig)
@@ -282,7 +314,6 @@ class LogChannel implements IChannel {
             asset.passThroughStream.setEncoding('utf8')
             asset.passThroughStream.on('data', async (chunk: any) => this.sendBatch(webSocket, instance!, asset, chunk))
 
-            const logConfig = instanceConfig.data as ILogInstanceConfig
             const sinceSeconds = logConfig.startTime ? Math.max(Math.floor((Date.now() - logConfig.startTime) / 1000), 1) : 1800
             const streamConfig = {
                 follow: true, pretty: false, timestamps: logConfig.timestamp, previous: Boolean(logConfig.previous),

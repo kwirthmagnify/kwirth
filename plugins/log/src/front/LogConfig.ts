@@ -26,6 +26,7 @@ class LogInstanceConfig implements ILogInstanceConfig {
     fromStart = false
     startTime? = 0
     otlp = true
+    kubernetes = true
 }
 
 export type { ILogConfig }

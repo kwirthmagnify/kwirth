@@ -4,6 +4,7 @@ export interface ILogLine {
     namespace: string
     pod: string
     container: string
+    controller?: string            // Kubernetes only: '<Kind>/<name>' of the pod's controller
     timestamp?: Date
     type: string
     text: string

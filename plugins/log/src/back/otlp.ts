@@ -1,17 +1,17 @@
 import { ELogSeverity, ELogSource, ILogMessage } from '../common/LogTypes'
 
 /*
-    The logs an application exports through the otel provider, turned into lines of the containers a tab is following.
+    The logs an application exports through the otel provider, turned into lines of a tab.
 
     What the provider delivers for the 'logs' signal is an event { signal: 'log', resource, scope, records }: the
     resource already a flat map ('k8s.pod.name' → 'x'), each record's body already unwrapped from OTLP's AnyValue,
     its timestamp in ISO. It is read field by field from `unknown`: it comes from whatever an exporter decided to
     send, and a malformed event gives nothing rather than an exception.
 
-    A record belongs to a container by its resource's Kubernetes attributes (PRD D3): k8s.namespace.name and
-    k8s.pod.name, required; k8s.container.name when it comes, and when it does not, the first container of that pod
-    the tab follows. The containers are given as the tab's own message templates (one per asset), so a line comes
-    out with everything a line of that container carries (instance, channel, action, flow…).
+    OTLP is not Kubernetes (PRD otlp-logs D15, replacing D3): every record goes to the tab, whatever its resource,
+    with or without Kubernetes attributes, and is matched against none of the tab's containers. The resources picked
+    in the selector are the Kubernetes logs'. When the resource carries k8s.namespace.name, k8s.pod.name or
+    k8s.container.name, they go into the line, only to show its names.
 */
 
 const RESOURCE_NAMESPACE = 'k8s.namespace.name'
@@ -40,25 +40,20 @@ export const bodyText = (body: unknown): string => {
     return text.trim().replace(/\r?\n/g, ' ⏎ ')
 }
 
-// The template of the container a resource belongs to, among the tab's; undefined when none.
-export const targetOf = (resource: Record<string, unknown>, templates: ILogMessage[]): ILogMessage | undefined => {
-    const namespace = stringOf(resource[RESOURCE_NAMESPACE])
-    const pod = stringOf(resource[RESOURCE_POD])
-    if (!namespace || !pod) return undefined
-    const ofPod = templates.filter(t => t.namespace === namespace && t.pod === pod)
-    const container = stringOf(resource[RESOURCE_CONTAINER])
-    return container ? ofPod.find(t => t.container === container) : ofPod[0]
-}
-
 /*
-    The lines of one provider event for a tab. With `timestamps`, the text starts with the record's time, as a line of
-    Kubernetes does when asked for them: the front sorts by time and shows the time column reading that first token.
+    The lines of one provider event for a tab. `template` is the tab's message (instance, channel, action, flow…); the
+    names come from the resource, empty when it has no Kubernetes attributes. With `timestamps`, the text starts with
+    the record's time, as a line of Kubernetes does when asked for them: the front sorts by time reading that token.
 */
-export const otlpLines = (event: unknown, templates: ILogMessage[], timestamps: boolean): ILogMessage[] => {
-    if (!isRecord(event) || event.signal !== 'log' || !Array.isArray(event.records) || templates.length === 0) return []
+export const otlpLines = (event: unknown, template: ILogMessage, timestamps: boolean): ILogMessage[] => {
+    if (!isRecord(event) || event.signal !== 'log' || !Array.isArray(event.records)) return []
     const resource = isRecord(event.resource) ? event.resource : {}
-    const target = targetOf(resource, templates)
-    if (!target) return []
+    const target: ILogMessage = {
+        ...template,
+        namespace: stringOf(resource[RESOURCE_NAMESPACE]) ?? '',
+        pod: stringOf(resource[RESOURCE_POD]) ?? '',
+        container: stringOf(resource[RESOURCE_CONTAINER]) ?? ''
+    }
     const lines: ILogMessage[] = []
     for (const record of event.records) {
         if (!isRecord(record)) continue
