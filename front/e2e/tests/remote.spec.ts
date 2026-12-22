@@ -251,6 +251,63 @@ test.describe('remote: another Kwirth in a tab', () => {
         await front.locator('body').press('Escape')
     })
 
+    /*
+        The front inside is THIS Kwirth's (PRD D3), working against the remote's back: what its menu shows and does has
+        to be the remote's. Each option is opened and what it asked is looked at: the remote, and never this Kwirth.
+    */
+    test('its menu acts on the remote: About, API security, User security and Restart', async () => {
+        const front = inside(DIRECT)
+        const frame = guestFrame()
+        const askedSince = (from: number) => requests.slice(from).filter(r => r.frame() === frame && !r.isNavigationRequest()).map(r => r.url())
+        const openMenu = async (name: RegExp) => {
+            await front.locator('header button').first().click()
+            await front.getByRole('menuitem', { name }).click()
+        }
+
+        // About: the remote's version, and the front's apart (they are two Kwirth)
+        const remoteVersion = (await (await call(REMOTE, remoteKey, 'get', '/config/info')).json() as { version: string }).version
+        const ownVersion = (await (await call(OWN, ownKey, 'get', '/config/info')).json() as { version: string }).version
+        await openMenu(/^About Kwirth/)
+        const about = front.getByRole('dialog').filter({ hasText: 'About Kwirth' })
+        await expect(about.getByText('VERSION', { exact: true }).locator('xpath=following-sibling::*[1]')).toHaveText(remoteVersion)
+        await expect(about.getByText('FRONT', { exact: true }).locator('xpath=following-sibling::*[1]')).toHaveText(ownVersion)
+        await front.locator('body').press('Escape')
+        await expect(about).toBeHidden()
+
+        // API security: the remote's keys (the one this run made there is listed)
+        let from = requests.length
+        await openMenu(/^API Security/)
+        const keys = front.getByRole('dialog').filter({ hasText: 'API Key management' })
+        await expect(keys.getByText(DIRECT).first()).toBeVisible({ timeout: CARGA })
+        expect(askedSince(from).filter(url => url.startsWith(`${REMOTE}/key`)).length, 'keys read from the remote').toBeGreaterThan(0)
+        expect(askedSince(from).filter(url => url.startsWith(OWN)), 'nothing asked of this Kwirth').toEqual([])
+        await keys.getByRole('button', { name: /close/i }).last().click()
+        await expect(keys).toBeHidden()
+
+        // User security: the remote's users
+        from = requests.length
+        await openMenu(/^User security/)
+        const users = front.getByRole('dialog').filter({ hasText: 'User management' })
+        await expect(users.getByText(USER, { exact: true }).first()).toBeVisible({ timeout: CARGA })
+        expect(askedSince(from).filter(url => url.startsWith(`${REMOTE}/user`)).length, 'users read from the remote').toBeGreaterThan(0)
+        expect(askedSince(from).filter(url => url.startsWith(OWN)), 'nothing asked of this Kwirth').toEqual([])
+        await users.getByRole('button', { name: /close/i }).last().click()
+        await expect(users).toBeHidden()
+
+        // Restart: it goes to the remote. Caught on the way, so that nothing is really restarted
+        const restarts: string[] = []
+        await page.context().route('**/managekwirth/restart', route => { restarts.push(route.request().url()); return route.fulfill({ status: 200, body: '' }) })
+        try {
+            await openMenu(/^Restart Kwirth/)
+            await front.getByRole('dialog').filter({ hasText: 'Restart Kwirth' }).getByRole('button', { name: /yes/i }).click()
+            await expect.poll(() => restarts.length).toBe(1)
+            expect(restarts[0]).toBe(`${REMOTE}/managekwirth/restart`)
+        }
+        finally {
+            await page.context().unroute('**/managekwirth/restart')
+        }
+    })
+
     test('its extensions are managed there: uninstalling one leaves this Kwirth alone', async () => {
         const before = await installed(OWN, ownKey)
         // one from the marketplace: those that come in the image cannot be uninstalled

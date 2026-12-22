@@ -11,6 +11,7 @@ import { useEscapeToClose } from '../../tools/useKeyboard'
 
 interface IAboutProps {
     onClose: () => void
+    remoteVersion?: string      // embedded: the version of the Kwirth this front works against (its /config/info)
 }
 
 const About: React.FC<IAboutProps> = (props:IAboutProps) => {
@@ -49,8 +50,20 @@ const About: React.FC<IAboutProps> = (props:IAboutProps) => {
                                             color: 'text.secondary',
                                             display: 'block'
                                         }}>VERSION</Typography>
-                                    <Typography variant='body2'>{VERSION}</Typography>
+                                    <Typography variant='body2'>{props.remoteVersion ?? VERSION}</Typography>
                                 </Box>
+                                {/* Embedded (remote channel) the front is this Kwirth's own, the back is the remote's: two versions */}
+                                { props.remoteVersion !== undefined &&
+                                    <Box>
+                                        <Typography
+                                            variant='caption'
+                                            sx={{
+                                                color: 'text.secondary',
+                                                display: 'block'
+                                            }}>FRONT</Typography>
+                                        <Typography variant='body2'>{VERSION}</Typography>
+                                    </Box>
+                                }
                                 <Box>
                                     <Typography
                                         variant='caption'

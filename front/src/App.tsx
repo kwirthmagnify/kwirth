@@ -3365,7 +3365,7 @@ const App: React.FC<IAppProps> = (props:IAppProps) => {
                         if (updated) fetch(`${backendUrl}/core/aiconfig/llms`, addPostAuthorization(accessString, JSON.stringify(updated))).catch(console.error)
                     }}
                 /> }
-                { showAbout && <About onClose={() => setShowAbout(false)}/>}
+                { showAbout && <About onClose={() => setShowAbout(false)} remoteVersion={props.embedded ? (clustersRef.current.find(c => c.home)?.kwirthData?.version ?? 'unknown') : undefined}/>}
             </SessionContext.Provider>
         </ThemeProvider>
     );
