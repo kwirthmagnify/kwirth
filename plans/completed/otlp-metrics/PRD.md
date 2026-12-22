@@ -1,6 +1,7 @@
 # Métricas OTLP en el canal Metrics — las métricas que las aplicaciones exportan, junto a las de cAdvisor
 
-> **Estado:** ✅ **decisiones D1–D12 y tipos de D10 validados el 2026-12-22**. **D3 reescrita y validada el mismo
+> **Estado:** ✅ **CERRADO el 2026-12-22** (`plugin/metrics@0.2.0`); D13 y D14 rehechas en el QA, backlog en §11.
+> ✅ **decisiones D1–D12 y tipos de D10 validados el 2026-12-22**. **D3 reescrita y validada el mismo
 > día** (OTLP no es Kubernetes, como D15 de `otlp-logs`), y con ella D6, D8 y D10 ajustadas; `IMetricsExportInfo`
 > validado; `IOtlpMetricSource` y el campo `IMetricsAssets.source` (D10, para D13), validados también el 2026-12-22.
 > Implementación: [PLAN.md](PLAN.md).
@@ -211,14 +212,22 @@ la CPU de los pods elegidos.
 - **D12. Intervalo de exportación.** Los SDK exportan cada **60 s** por defecto: con eso un chart que pinta cada 15 s
   repite el valor cuatro veces. La guía y Settings recomiendan `OTEL_METRIC_EXPORT_INTERVAL=15000` (lo que pinta
   por defecto el canal).
-- **D13. Filtros de las fuentes OTLP** en la barra de la pestaña, como en Log: **Service**, **Namespace** y **Pod**
-  (multi-select que guarda los valores desmarcados, así que una fuente nueva sale marcada). Namespace y Pod listan solo
-  lo que las fuentes traen en sus `k8s.*`; una fuente sin ellos es *(none)*. Solo filtran las fuentes OTLP: los assets
-  de cAdvisor no se tocan (los eligen el selector y sus vistas). Estado local de la pestaña, no se guarda.
+- **D13. La barra de la pestaña, como en Log** (rehecha en el QA del 2026-12-22): **Source** (Kubernetes /
+  OpenTelemetry, `EMetricsSource`), **Namespace → Controller → Pod** en cascada sobre las series de **cAdvisor** (cada
+  asset lleva su objeto en `IMetricsAssets.kube?: IMetricsKubeAsset`, hasta donde llega la vista; con *aggregate* no lo
+  lleva y los filtros se deshabilitan; `Cluster` nunca se oculta; el controller como en Log, `Deployment/shop`) y
+  **Service** sobre las fuentes **OTLP**. Tipos validados por el usuario el 2026-12-22. Multi-selects que guardan los
+  valores desmarcados (un valor nuevo sale marcado); estado local de la pestaña, no se guarda. **Descartado:**
+  Namespace y Pod sobre las fuentes OTLP, sacados de sus `k8s.*` (la primera versión): OTLP no es Kubernetes (D3) —un
+  JBoss en una VM no tiene namespace ni pod— y los pods ya se miden con cAdvisor. `IOtlpMetricSource` pierde
+  `namespace`, `pod` y `container`.
 - **D14. Start dialog sin switches; Magnify, solo Kubernetes** (decidido por el usuario el 2026-12-22).
   - El Setup **no** lleva *Include Kubernetes / OpenTelemetry metrics* como Log (D16 de `otlp-logs`): cada métrica ya
-    dice de dónde viene. La lista se parte en **dos grupos**, *Kubernetes (cAdvisor)* y *OpenTelemetry* (con tipo y
-    unidad); elegir basta, y un grupo sin métricas elegidas no se dibuja.
+    dice de dónde viene. La lista se parte en **dos pestañas**, *Kubernetes (cAdvisor) · n* y *OpenTelemetry · n*,
+    cada una con cuántas métricas pasan el filtro; elegir basta, y un grupo sin métricas elegidas no se dibuja. El
+    diálogo es un 30 % más ancho. (En el QA del 2026-12-22 el usuario descartó la primera versión, una lista con dos
+    cabeceras: no se distinguían de los elementos, y no se sabía si había métricas OTLP sin hacer scroll hasta el
+    final.)
   - **Log embebido en Magnify** arranca con `otlp: false`: Magnify trata objetos de Kubernetes y, desde D15 de
     `otlp-logs`, las líneas OTLP no son de ningún contenedor (hoy se mezclan las de todas las aplicaciones). Patch de
     Log 0.3.4, con S5.
@@ -259,6 +268,10 @@ la CPU de los pods elegidos.
 Nada: D1–D14 y los tipos de D10 validados el 2026-12-22.
 
 **Backlog (fuera de esta fase):**
+- **Aggregate de las fuentes OTLP en una sola serie**, como cAdvisor. Hoy (D6) suma por servicio: `checkout` y
+  `billing` siguen en dos series. El usuario lo dejó así «de momento» en el QA del 2026-12-22.
+- e2e de los filtros de Kubernetes de la barra (Namespace → Controller → Pod, en cascada) contra series reales de
+  cAdvisor; hoy los cubre el harness (`tests/front/otlpFront.test.ts`, `tests/back/otlpChannel.test.ts`).
 - Separar una métrica por un atributo de sus puntos (una serie por ruta o por código).
 - Percentiles configurables (p50/p99) y unidades convertidas (s → ms, By → MB).
 - Provider `otel`: buckets del histograma exponencial y `count`/`sum`/cuantiles del `summary`.

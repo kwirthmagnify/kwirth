@@ -1,6 +1,7 @@
 # Métricas OTLP en el canal Metrics — PLAN
 
-> **Estado:** 🚧 **reescrito el 2026-12-22 con la D3 nueva (OTLP no es Kubernetes).** ✅ **S0 hecho** (2026-12-22):
+> **Estado:** ✅ **CERRADO el 2026-12-22** — `plugin/metrics@0.2.0`, `plugin/log@0.3.4`, `plugin/traces@0.1.3`
+> (ver S7 abajo). Reescrito el 2026-12-22 con la D3 nueva (OTLP no es Kubernetes). ✅ **S0 hecho** (2026-12-22):
 > `kwirth-common-back@0.6.23` (`inClusterEndpoint`, `src/OtlpExport.ts`) y `kwirth-common-front@0.5.103`
 > (`otlpExportEndpoint`, `otlpExportVariables`, `otlpExportNote`; lleva también el arreglo de `ChannelAppBar` que
 > estaba sin publicar). `otlpExportNote` no recibe la señal: el texto es el mismo para las tres.
@@ -36,6 +37,21 @@
 > título de la tarjeta OTLP pasa a `OTLP · <nombre>` (`Chart.tsx`). Regresión 01–03 en verde (10/10): sus clics en
 > `Start` van ahora al `menuitem`, porque `ChannelNotStarted` de common-front ya trae un botón Start propio. La
 > caducidad y el agregado de dos instancias quedan cubiertos por el harness, no por el e2e.
+> ✅ **S7 hecho y PLAN CERRADO** (2026-12-22): `plugin/metrics@0.2.0`, `plugin/log@0.3.4` y `plugin/traces@0.1.3`
+> publicados. Guía de Metrics (secciones *Filtering the charts* y *OpenTelemetry metrics*, con 3 capturas de
+> `zz-capture-otlp`), página del provider otel, changelog, `docs/plugins.html`, README de metrics y el aviso de
+> core ≥ 0.6.155 en Metrics, Log y Traces. Cambios que salieron del QA:
+> - **Setup** en dos pestañas con contador (`EMetricsSetupTab`, validado) en vez de dos grupos, en tres cards; el
+>   diálogo un 30 % más ancho; sin **Mode** (siempre stream); Chart, Depth, Width e Interval en la columna de opciones.
+>   La pestaña OpenTelemetry pone `· …` mientras lee el catálogo, y un 404 (back reiniciado, ri viejo) pide un ri
+>   nuevo y reintenta una vez en la misma apertura.
+> - **Barra del tab como en Log** (D13 rehecha): Source, Namespace → Controller → Pod en cascada sobre cAdvisor
+>   (`IMetricsAssets.kube`, `IMetricsKubeAsset`, `EMetricsSource`, validados; `controller.ts` copiado de Log) y
+>   Service sobre OTLP; una línea la separa de los charts. Fuera Namespace y Pod sobre OTLP (OTLP no es Kubernetes);
+>   `IOtlpMetricSource` pierde `namespace`, `pod` y `container`.
+> - Aggregate de OTLP sigue por servicio (D6): el usuario lo deja así de momento; al backlog del PRD §11.
+>
+> Harness 61/61; e2e 4 specs · 15 casos en verde.
 >
 > Cuelga de [PRD.md](PRD.md) (decisiones D1–D13 y todos los tipos de D10, validados el 2026-12-22). Aquí solo el cómo: estado verificado del código, cambios por
 > fichero, streams y pruebas.
@@ -187,8 +203,9 @@ persiste (🔴 sin riId en URLs persistidas).
 Orden: S0 → S1 → S2 → S3 → S4 → S6 → S7. S5 puede ir en cuanto S0 esté publicado, sin bloquear al resto.
 
 **Concretado con el usuario el 2026-12-22 (PRD D14):**
-- **Start dialog de metrics:** sin switches; la lista del Setup en dos grupos, *Kubernetes (cAdvisor)* y
-  *OpenTelemetry*. Va en S3 (`MetricsSetup.tsx`).
+- **Start dialog de metrics:** sin switches; la lista del Setup en dos pestañas con contador, *Kubernetes (cAdvisor)
+  · n* y *OpenTelemetry · n* (enum local `EMetricsSetupTab`, validado), y el diálogo un 30 % más ancho. Va en S3
+  (`MetricsSetup.tsx`); las pestañas sustituyen a los dos grupos tras el QA de S7.
 - **Magnify:** el Log embebido arranca con `otlp: false` (`plugins/log/src/front/LogChannel.tsx`,
   `prepareExternalChannel`), en el patch de Log 0.3.4 de S5. El Metrics embebido no cambia.
 
