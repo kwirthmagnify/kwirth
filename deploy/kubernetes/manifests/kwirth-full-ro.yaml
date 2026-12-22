@@ -123,6 +123,9 @@
 #   - apiGroups: ['metrics.k8s.io']
 #     resources: ['pods', 'nodes']
 #     verbs: ['get', 'list']
+#   - apiGroups: ['gateway.networking.k8s.io']
+#     resources: ['gatewayclasses', 'gateways', 'listenersets', 'httproutes', 'grpcroutes', 'tlsroutes', 'tcproutes', 'udproutes', 'referencegrants', 'backendtlspolicies']
+#     verbs: ['get', 'list', 'watch']
 # STRICT-RULES-END
 #
 # Add, per CRD group whose events you want, and repeat for every cluster you deploy to:

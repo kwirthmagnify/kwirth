@@ -187,7 +187,7 @@ test('defaults: RBAC is an explicit list of API groups, not cluster-admin', () =
     assert.equal(cr.rules.length, 1)
     const groups = cr.rules[0].apiGroups
     assert.ok(!groups.includes('*'))
-    for (const g of ['', 'apps', 'batch', 'metrics.k8s.io', 'apiextensions.k8s.io', 'aquasecurity.github.io']) assert.ok(groups.includes(g), g)
+    for (const g of ['', 'apps', 'batch', 'metrics.k8s.io', 'apiextensions.k8s.io', 'gateway.networking.k8s.io', 'aquasecurity.github.io']) assert.ok(groups.includes(g), g)
     assert.deepEqual(cr.rules[0].resources, ['*'])
     assert.deepEqual(cr.rules[0].verbs, ['*'])
     const crb = find(docs, 'ClusterRoleBinding')

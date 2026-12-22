@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { IFileObject } from '@jfvilas/react-file-manager'
-import { isGatewayApiCrd, isGatewayApiObject, syncGatewayApiFolders } from '../../src/front/components/GatewayApi'
+import { gatewayApiCount, isGatewayApiCrd, isGatewayApiObject, syncGatewayApiFolders } from '../../src/front/components/GatewayApi'
 import { IMagnifyData, MagnifyData } from '../../src/front/MagnifyData'
 
 /*
@@ -25,7 +25,8 @@ test('un objeto es de Gateway API por su grupo y su kind', () => {
     assert.equal(isGatewayApiObject({ kind: 'Gateway' }), false)
 })
 
-const crd = (group: string, kind: string) => ({ spec: { group, names: { kind } } })
+// the plural names the CRD ('httproutes.gateway.networking.k8s.io'); kind + 's' is right for the ones used here
+const crd = (group: string, kind: string) => ({ spec: { group, names: { kind, plural: kind.toLowerCase() + 's' } } })
 
 test('un CRD es de Gateway API por su grupo y su kind', () => {
     assert.equal(isGatewayApiCrd(crd('gateway.networking.k8s.io', 'HTTPRoute')), true)
@@ -82,6 +83,27 @@ test('la carpeta se sustituye, no se modifica', () => {
     assert.equal(shared.layout, 'list')
     assert.equal(shared.children, 'Gateway')
     assert.notEqual(at(d, 'Gateway'), shared)
+})
+
+// 🔴 0.4.1: el CRD está pero la cuenta de servicio de kwirth no puede listarlo (403 por RBAC). Una lista vacía
+// diría "no hay ninguno"; la carpeta tiene que decir que no hay permiso, y el contador del overview también.
+test('sin permiso para listar su CRD, la carpeta lo dice en vez de una lista vacía', () => {
+    const d = data([folder('Gateway'), folder('HTTPRoute'), crdFile('gateway.networking.k8s.io', 'Gateway'), crdFile('gateway.networking.k8s.io', 'HTTPRoute')], true)
+    d.crdListForbidden.add('httproutes.gateway.networking.k8s.io')
+    syncGatewayApiFolders(d)
+    assert.equal(at(d, 'Gateway').layout, 'list')
+    assert.equal(at(d, 'HTTPRoute').layout, 'own')
+    assert.equal(typeof at(d, 'HTTPRoute').children, 'function')
+})
+
+test('el contador del overview: objetos, "not installed", "unknown" o "no permission"', () => {
+    const d = data([crdFile('gateway.networking.k8s.io', 'Gateway'), crdFile('gateway.networking.k8s.io', 'HTTPRoute'),
+        { name: 'gw', isDirectory: false, path: '/network/Gateway/gw', class: 'Gateway' }], true)
+    d.crdListForbidden.add('httproutes.gateway.networking.k8s.io')
+    assert.equal(gatewayApiCount(d, 'Gateway'), 1)
+    assert.equal(gatewayApiCount(d, 'HTTPRoute'), 'no permission')
+    assert.equal(gatewayApiCount(d, 'TCPRoute'), 'not installed')
+    assert.equal(gatewayApiCount(data([], false), 'TCPRoute'), 'unknown')
 })
 
 test('sin carpetas no hace nada y no lanza', () => {

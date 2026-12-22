@@ -139,9 +139,12 @@ class MagnifyChannel implements IChannel {
     */
     private log = {
         info: (message: unknown) => this.backChannelObject.logInfo?.(message),
+        trace: (message: unknown) => this.backChannelObject.logTrace?.(message),
         warning: (message: unknown) => this.backChannelObject.logWarning?.(message),
         error: (message: unknown) => this.backChannelObject.logError?.(message)
     }
+    // the CRDs ('<plural>.<group>') whose LISTCRD Kubernetes refused with a 403: their warning is said once
+    private listCrdForbidden = new Set<string>()
     readonly requirements: IBackChannelRequirements = {
         storage: false,
         providers: [ 'events', 'metrics' ]
@@ -1118,11 +1121,35 @@ class MagnifyChannel implements IChannel {
         try {
             let params = magnifyMessage.params!
             throttleExcute('listcrd', async () => {
-                let resp = await this.clusterInfo.crdApi.listCustomObjectForAllNamespaces({
-                    group: params[0],
-                    version: params[1],
-                    plural: params[2]
-                })
+                let resp
+                try {
+                    resp = await this.clusterInfo.crdApi.listCustomObjectForAllNamespaces({
+                        group: params[0],
+                        version: params[1],
+                        plural: params[2]
+                    })
+                }
+                catch (err:any) {
+                    if (err?.code !== 403) throw err
+                    /*
+                        Kwirth's own service account may not list this CRD: its ClusterRole names the groups it
+                        reaches, and a cluster has CRDs of every operator. Caught HERE, before throttleExcute,
+                        which logs every failure as an ERROR with its stack — two per CRD at every Magnify start
+                        buried the log. It is said once per CRD as a warning, and at trace when it repeats.
+                        The browser is answered with Kubernetes' own Status, so the list it waits for says
+                        "forbidden" instead of never coming.
+                    */
+                    const crd = `${params[2]}.${params[0]}`
+                    const line = `Kwirth's service account cannot list ${crd} (RBAC): its instances are not shown`
+                    if (this.listCrdForbidden.has(crd)) this.log.trace(line)
+                    else {
+                        this.listCrdForbidden.add(crd)
+                        this.log.warning(line)
+                    }
+                    const status = { kind: 'Status', apiVersion: 'v1', status: 'Failure', reason: 'Forbidden', code: 403, details: { group: params[0], kind: params[2] } }
+                    this.sendDataMessage(webSocket, instance, magnifyMessage.id, EMagnifyCommand.LISTCRD, JSON.stringify(status))
+                    return
+                }
                 /*
                     🔴 Filtered object by object with the key, like every event of these same objects
                     (processProviderEvent): the CRD is named by the browser, so without this a key that can

@@ -15,7 +15,8 @@ actions to manage them.
 - **Gateway API** (since 0.4.0) in the network section, next to Ingresses: Gateways, Gateway classes,
   Listener sets, HTTP / gRPC / TLS / TCP / UDP routes, Reference grants and Backend TLS policies, with their
   status, their links (route → Gateway → class) and a template to create each. A cluster without its CRDs
-  says so in each folder instead of showing an empty list.
+  says so in each folder instead of showing an empty list, and so does a Kwirth whose ClusterRole does not
+  include `gateway.networking.k8s.io` (Kwirth's manifests and Helm chart include it).
 - **An overview** with the cluster's consumption (CPU, memory, network), the validation badges of every kind
   of object, and the latest Kubernetes events.
 - **Details of any object**, with its events, its YAML (to edit and apply) and its relations.

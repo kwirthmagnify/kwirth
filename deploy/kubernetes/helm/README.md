@@ -225,7 +225,7 @@ rather than letting either quietly undo the mode.
 | `serviceAccount.create` / `name` / `annotations` | `true` / `<release>-sa` / `{}` | Annotations are where IRSA / Workload Identity go. The 0.1.x `sa.serviceAccount.annotations` still works. |
 | `rbac.create` | `true` | ClusterRole + ClusterRoleBinding. |
 | `rbac.clusterAdmin` | `false` | `*` on `*` (the 0.1.x behaviour). Refused in mode `readonly`. |
-| `rbac.apiGroups` | core, apps, batch, autoscaling, policy, coordination, metrics, rbac, networking, storage, apiextensions, admissionregistration, node, scheduling, events, discovery, aquasecurity.github.io | Every verb on every resource of these groups. Ignored in mode `readonly`. |
+| `rbac.apiGroups` | core, apps, batch, autoscaling, policy, coordination, metrics, rbac, networking, storage, apiextensions, admissionregistration, node, scheduling, events, discovery, gateway.networking.k8s.io, aquasecurity.github.io | Every verb on every resource of these groups. Ignored in mode `readonly`. |
 | `rbac.extraApiGroups` | `[]` | For providers that watch CRDs (`fleet.cattle.io`, `longhorn.io`, `openreports.io`...). Ignored in mode `readonly`. |
 | `rbac.extraRules` | `[]` | Whole PolicyRule objects. In mode `readonly` only `get`, `list` and `watch` are accepted. |
 

@@ -38,11 +38,12 @@ rules:
   # NO controller at all — neither deployments nor statefulsets — because the six listings go together.
   # 'node.k8s.io', 'scheduling.k8s.io' and 'admissionregistration.k8s.io' are listed by the Magnify
   # browser too; without them those three branches of the tree answered 403 without saying so.
+  # 'gateway.networking.k8s.io' is the Gateway API, which Magnify shows in Network next to the Ingresses.
   #
   # This is a broad grant — it is create and delete on every Secret in the cluster, plus exec. If you
   # want Kwirth to observe and never to act, kwirth-full-ro.yaml in this same folder is the same
   # deployment with no write permission at all, and it loses no observability for it.
-  - apiGroups: ['', 'apps', 'batch', 'autoscaling', 'policy', 'coordination.k8s.io', 'metrics.k8s.io', 'rbac.authorization.k8s.io', 'networking.k8s.io', 'storage.k8s.io', 'node.k8s.io', 'scheduling.k8s.io', 'admissionregistration.k8s.io', 'apiextensions.k8s.io', 'aquasecurity.github.io']
+  - apiGroups: ['', 'apps', 'batch', 'autoscaling', 'policy', 'coordination.k8s.io', 'metrics.k8s.io', 'rbac.authorization.k8s.io', 'networking.k8s.io', 'storage.k8s.io', 'node.k8s.io', 'scheduling.k8s.io', 'admissionregistration.k8s.io', 'apiextensions.k8s.io', 'gateway.networking.k8s.io', 'aquasecurity.github.io']
     resources: ['*']
     verbs: ['*']
 ---

@@ -107,7 +107,8 @@ If you write your own `ClusterRole` instead of using the one in that manifest, g
 ```yaml
 - apiGroups: ['', 'apps', 'batch', 'autoscaling', 'policy', 'coordination.k8s.io',
               'metrics.k8s.io', 'rbac.authorization.k8s.io', 'networking.k8s.io',
-              'storage.k8s.io', 'apiextensions.k8s.io', 'aquasecurity.github.io']
+              'storage.k8s.io', 'node.k8s.io', 'scheduling.k8s.io', 'admissionregistration.k8s.io',
+              'apiextensions.k8s.io', 'gateway.networking.k8s.io', 'aquasecurity.github.io']
   resources: ['*']
   verbs: ['*']
 ```

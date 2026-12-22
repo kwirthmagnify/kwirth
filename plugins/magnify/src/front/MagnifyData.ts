@@ -30,6 +30,12 @@ export interface IMagnifyData {
         took them out of the data preferences, so the list never comes).
     */
     crdListReceived: boolean
+    /*
+        The CRDs ('<plural>.<group>') whose instances Kubernetes refused to list to kwirth's service account (a
+        403: its ClusterRole does not reach the group). A Gateway API folder of one of them says so, instead of
+        showing an empty list that looks like "there are none".
+    */
+    crdListForbidden: Set<string>
     metricsPodDetail: any[]
 
     logSearchResults: ILogSearchResult[]
@@ -59,6 +65,7 @@ export class MagnifyData implements IMagnifyData {
     metricsProviderMissing = false
     eventsProviderMissing = false
     crdListReceived = false
+    crdListForbidden = new Set<string>()
     metricsPodDetail = []
     logSearchResults = []
     logSearchDone = true

@@ -273,7 +273,9 @@ The **experimental** kinds of the group (those of its *experimental* channel onl
 
 **The folders are always there.** A folder whose CRD the cluster does not have says **"… is not installed in this cluster"** instead of showing an empty list, so *there are none* and *there is no Gateway API* never look the same. If Magnify could not read the CRD list it says it **cannot tell**. Installing the CRDs turns the folders into lists live, without reloading.
 
-**Accepted** on a route sums up what its parents said: `True`, `False`, or `Pending` while no Gateway has answered — which is what you see when no controller implements the Gateway class. **Network → Overview** counts every kind (or says *not installed*).
+**Kwirth itself must be allowed to read it.** Magnify lists with Kwirth's own service account, so its ClusterRole needs the API group `gateway.networking.k8s.io`: the manifests and the Helm chart of Kwirth include it since chart `0.4.1` (see [the API groups kwirth needs](../../admin/01-deployment#the-api-groups-kwirth-needs)). An older installation does not; there, since **`plugin/magnify@0.4.1`**, a folder whose CRD is installed but cannot be listed says **"Kwirth's service account cannot list it"** instead of showing an empty list, and the overview says *no permission*. The same refusal for any other CRD (those under **Custom**) is one warning per CRD in Kwirth's log.
+
+**Accepted** on a route sums up what its parents said: `True`, `False`, or `Pending` while no Gateway has answered — which is what you see when no controller implements the Gateway class. **Network → Overview** counts every kind (or says *not installed*, or *no permission*).
 
 **Details** show each object's conditions and its relations as links: a route's **Parents** and **Rules** (what each rule matches and the backends it sends to, with their weights when traffic is split), a Gateway's listeners with their status and the **routes and listener sets attached to it**, a class's Gateways, a ReferenceGrant's *From* and *To*, a policy's targets and CA certificates. **Create** opens the editor with a template of the kind.
 

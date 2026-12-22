@@ -125,6 +125,11 @@ class MagnifyChannel implements IChannel {
                                         console.log(content)
                                     }
                                 }
+                                else if (content.kind === 'Status' && content.code === 403 && content.details?.kind && content.details?.group) {
+                                    // the back could not list a CRD's instances (RBAC): said by its folder, not by a notice per CRD
+                                    magnifyData.crdListForbidden.add(content.details.kind + '.' + content.details.group)
+                                    syncGatewayApiFolders(magnifyData)
+                                }
                                 else {
                                     channelObject.notify?.(this.channelId, ENotifyLevel.ERROR, 'Unexpected list: '+ content.kind)
                                 }

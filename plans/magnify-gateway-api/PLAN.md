@@ -237,3 +237,24 @@ Fuera de Gateway API, pedida tras S4: "revisa las tablas de la derecha (orden, q
 - (pedido después) La "x" de quitar columna (`removable`), que solo tenía Pod: una regla única al final de
   `RFMConfig.tsx` la pone en toda columna que no declare `removable`, salvo Namespace (como en Pod). Node
   tenía `removable: false` explícito en 6 columnas, quitado. e2e 03 con el caso nuevo: 4/4.
+
+## 9. 0.4.1 — RBAC de Gateway API y el 403 de LISTCRD (2026-12-22)
+
+Visto en un cluster real tras publicar la 0.4.0: la `kwirth-sa` no llega a `gateway.networking.k8s.io` (ni a
+los grupos de terceros: crossplane, kyverno, argo…). Cada LISTCRD daba 403 y `throttleExcute`
+(kwirth-common-back) lo escribía como dos ERROR con stack por CRD; el front no recibía respuesta y la carpeta
+de Gateway API quedaba vacía, como si no hubiera ninguno (lo que D4 quería evitar).
+
+- **RBAC**: `gateway.networking.k8s.io` en `manifests/kwirth.yaml`, en el bloque STRICT-RULES de
+  `kwirth-full-ro.yaml` (la regla activa ya es `*`), en `rbac.apiGroups` del chart (0.4.0 → 0.4.1, READMEs
+  y test del chart) y en los seis `test/*.yaml`. `kwirth-zero.yaml` no concede nada a propósito. La guía de
+  despliegue (lista de grupos) se puso al día con `node`, `scheduling` y `admissionregistration`, que faltaban.
+- **Back**: el 403 se captura dentro de la llamada, antes de `throttleExcute`: un warning por CRD y trace
+  al repetirse; al front se contesta con el `Status` 403 de Kubernetes (`details.group` / `details.kind` =
+  plural). Otros errores siguen como antes.
+- **Front**: `IMagnifyData.crdListForbidden` (`<plural>.<group>`); el `Status` ya no dispara "Unexpected
+  list". Una carpeta de Gateway API con CRD instalado pero prohibido dice que la cuenta de servicio no puede
+  listarlo; el contador del overview dice *no permission* (`gatewayApiCount`). Los CRD de Custom: solo log.
+- Tests: `tests/back/listCrd.test.ts` (con el `throttleExcute` real: cero `console.error`) y dos casos en
+  `tests/front/gatewayApi.test.ts`. 40/40. El test de manifiestos tiene 1 fallo PREVIO (Secrets), igual sin
+  este cambio. El 403 no se reproduce en dev (el back usa el kubeconfig).

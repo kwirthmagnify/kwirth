@@ -11,7 +11,7 @@ import { objectSections, podsSection } from "./DetailsSections"
 import { v4 as uuid } from 'uuid'
 import { EInstanceMessageAction, EInstanceMessageFlow, EInstanceMessageType } from "@kwirthmagnify/kwirth-common"
 import { SECTION_IMAGES } from './SectionImages'
-import { isGatewayApiCrd, syncGatewayApiFolders } from './GatewayApi'
+import { gatewayApiCount, syncGatewayApiFolders } from './GatewayApi'
 import { GATEWAY_API_KINDS } from '../../common/MagnifyScopes'
 
 const setPropertyFunction = (space:ISpace, propName:string, invoke:(p:string) => void) => {
@@ -326,13 +326,11 @@ const rfmSetup = (
                         <Typography variant='body2'>Services: {magnifyData.files.filter(f => f.class==='Service').length}</Typography>
                         <Typography variant='body2'>Ingresses: {magnifyData.files.filter(f => f.class==='Ingress').length}</Typography>
                         <Typography variant='body2'>Ingress classes: {magnifyData.files.filter(f => f.class==='IngressClass').length}</Typography>
-                        {/* Gateway API: a kind whose CRD is not there is "not installed", not 0 (PRD D4); without the CRD list, nobody knows */}
+                        {/* Gateway API: a kind whose CRD is not there is "not installed", not 0 (PRD D4); without the CRD list, nobody knows; one kwirth may not list, "no permission" */}
                         {[['Gateway','Gateways'], ['GatewayClass','Gateway classes'], ['ListenerSet','Listener sets'], ['HTTPRoute','HTTP routes'], ['GRPCRoute','gRPC routes'],
-                          ['TLSRoute','TLS routes'], ['TCPRoute','TCP routes'], ['UDPRoute','UDP routes'], ['ReferenceGrant','Reference grants'], ['BackendTLSPolicy','Backend TLS policies']].map(([kind, label]) => {
-                            const installed = magnifyData.files.some(f => f.class === 'CustomResourceDefinition' && isGatewayApiCrd(f.data?.origin) && f.data.origin.spec.names.kind === kind)
-                            const value = installed ? magnifyData.files.filter(f => f.class === kind).length : magnifyData.crdListReceived ? 'not installed' : 'unknown'
-                            return <Typography key={kind} variant='body2'>{label}: {value}</Typography>
-                        })}
+                          ['TLSRoute','TLS routes'], ['TCPRoute','TCP routes'], ['UDPRoute','UDP routes'], ['ReferenceGrant','Reference grants'], ['BackendTLSPolicy','Backend TLS policies']].map(([kind, label]) =>
+                            <Typography key={kind} variant='body2'>{label}: {gatewayApiCount(magnifyData, kind)}</Typography>
+                        )}
                     </CardContent>
                 </Card>
                 <Card sx={{m:1, flexShrink: 0}}>
@@ -462,6 +460,7 @@ const rfmSetup = (
         magnifyData.files = magnifyData.files.filter(f => f.class!=='crdGroup')
         // the CRDs are asked for again (or not, if the user took them out): until they arrive nobody knows
         magnifyData.crdListReceived = false
+        magnifyData.crdListForbidden.clear()
         syncGatewayApiFolders(magnifyData)
         magnifyData.currentPath='/overview'
         requestList(channelObject)

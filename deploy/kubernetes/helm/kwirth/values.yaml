@@ -365,7 +365,8 @@ kwirth:
     # The API groups the core needs. Each gets resources: ['*'], verbs: ['*'].
     # This list covers: core resources, Deployments, Jobs, HPA, PodDisruptionBudgets, leases, metrics,
     # RBAC (for extension service accounts), Ingresses, StorageClasses, CRDs, webhooks, node/scheduling,
-    # events, discovery, and Trivy vulnerability reports (aquasecurity.github.io).
+    # events, discovery, the Gateway API (gateway.networking.k8s.io, shown by Magnify in Network) and
+    # Trivy vulnerability reports (aquasecurity.github.io).
     apiGroups:
       - ""
       - apps
@@ -383,6 +384,7 @@ kwirth:
       - scheduling.k8s.io
       - events.k8s.io
       - discovery.k8s.io
+      - gateway.networking.k8s.io
       - aquasecurity.github.io
     # Extra API groups to add to the rule, for providers that watch CRDs.
     # Examples: "fleet.cattle.io" (Fleet/GitOps), "longhorn.io" (Longhorn storage),
