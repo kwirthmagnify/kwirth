@@ -1992,6 +1992,21 @@
   {
     "extensionType": "plugin",
     "id": "log",
+    "version": "0.3.1",
+    "tags": [
+      "observability",
+      "log",
+      "kubernetes"
+    ],
+    "name": "Log",
+    "url": "https://registry.npmjs.org/@kwirthmagnify/kwirth-plugin-log/-/kwirth-plugin-log-0.3.1.tgz",
+    "description": "Log stream channel plugin for Kwirth",
+    "icon": "Subject",
+    "website": "https://kwirthmagnify.dev"
+  },
+  {
+    "extensionType": "plugin",
+    "id": "log",
     "version": "0.3.0",
     "tags": [
       "observability",
