@@ -4,7 +4,7 @@
     "displayName": "Magnify",
     "extensionType": "plugin",
     "publisher": "@kwirthmagnify",
-    "version": "0.4.2",
+    "version": "0.4.3",
     "tags": [
         "operations",
         "kubernetes"
@@ -46,7 +46,7 @@
         "@codemirror/view": "^6.0.0",
         "@kwirthmagnify/kwirth-common": "^0.5.98",
         "@kwirthmagnify/kwirth-common-back": "^0.6.22",
-        "@kwirthmagnify/kwirth-common-front": "^0.5.100",
+        "@kwirthmagnify/kwirth-common-front": "^0.5.102",
         "@uiw/react-codemirror": "^4.25.3",
         "clipboard-copy": "^4.0.1",
         "cron-parser": "^5.4.0",

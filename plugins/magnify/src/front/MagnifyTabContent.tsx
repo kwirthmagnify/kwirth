@@ -237,9 +237,23 @@ const MagnifyTabContent: React.FC<IContentProps> = (props:IContentProps) => {
     const clickRightItem = (name:string, target:HTMLElement) => {
         switch(name) {
             case 'exit':
-                setMsgBox(MsgBoxYesNo('Exit cluster', 'Are you sure you want to leave this cluster and go back to initial cluster selection?', setMsgBox, (b:MsgBoxButtons)=> {
-                    if (b === MsgBoxButtons.Yes) props.channelObject.exit?.()
-                }))
+                /*
+                    In a Kwirth tab, Exit closes only this tab (the user stays logged in, the other tabs go on).
+                    On desktop Magnify is the whole app: there Exit leaves the cluster, back to the context selector.
+                    A core without closeTab (older than the function) keeps the old exit.
+                */
+                if (!props.channelObject.isDesktop && props.channelObject.closeTab) {
+                    setMsgBox(MsgBoxYesNo('Close Magnify', 'Are you sure you want to close this Magnify tab?', setMsgBox, (b:MsgBoxButtons)=> {
+                        if (b !== MsgBoxButtons.Yes) return
+                        if (props.channelObject.isFullscreen) props.channelObject.exitFullscreen?.()
+                        props.channelObject.closeTab?.()
+                    }))
+                }
+                else {
+                    setMsgBox(MsgBoxYesNo('Exit cluster', 'Are you sure you want to leave this cluster and go back to initial cluster selection?', setMsgBox, (b:MsgBoxButtons)=> {
+                        if (b === MsgBoxButtons.Yes) props.channelObject.exit?.()
+                    }))
+                }
                 break
             case 'notifications':
                 setNotificationMenuAnchorParent(target)
