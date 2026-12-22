@@ -1,5 +1,5 @@
 import React from 'react'
-import { AppBar, Box, Toolbar, Typography } from '@mui/material'
+import { AppBar, Box, Toolbar, Tooltip, Typography } from '@mui/material'
 import type { IChannelObject } from './index'
 
 /*
@@ -24,14 +24,20 @@ const ChannelAppBar: React.FC<IChannelAppBarProps> = ({ channelObject, icon, nam
     return (
         <AppBar position='sticky' color='default' elevation={1} sx={{ zIndex: 1300 }} data-testid='channel-app-bar'>
             <Toolbar sx={{ gap: 1.5 }}>
-                {menu ? <Box sx={{ display: 'flex', alignItems: 'center', ml: -1 }}>{menu}</Box> : null}
-                <Box sx={{ display: 'flex', alignItems: 'center' }}>{icon}</Box>
-                <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1 }}>
-                    <Typography variant='h6' sx={{ fontWeight: 700 }}>{name}</Typography>
-                    {channelObject.clusterName ? <Typography variant='subtitle1' sx={{ fontWeight: 600, color: 'text.secondary' }}>· {channelObject.clusterName}</Typography> : null}
+                {menu ? <Box sx={{ display: 'flex', alignItems: 'center', ml: -1, flexShrink: 0 }}>{menu}</Box> : null}
+                <Box sx={{ display: 'flex', alignItems: 'center', flexShrink: 0 }}>{icon}</Box>
+                {/* the cluster's name and URL are cut when they do not fit (0.5.103), the tooltip has them whole.
+                    minWidth 0 all the way down: a flex item never shrinks below its text without it */}
+                <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1, minWidth: 0 }}>
+                    <Typography variant='h6' sx={{ fontWeight: 700, flexShrink: 0 }}>{name}</Typography>
+                    {channelObject.clusterName ? <Tooltip title={channelObject.clusterName}>
+                        <Typography variant='subtitle1' noWrap sx={{ fontWeight: 600, color: 'text.secondary', minWidth: 0, maxWidth: 320 }}>· {channelObject.clusterName}</Typography>
+                    </Tooltip> : null}
                 </Box>
                 <Box sx={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 1 }}>{children}</Box>
-                {channelObject.clusterUrl ? <Typography variant='caption' color='text.secondary'>{channelObject.clusterUrl}</Typography> : null}
+                {channelObject.clusterUrl ? <Tooltip title={channelObject.clusterUrl}>
+                    <Typography variant='caption' color='text.secondary' noWrap sx={{ minWidth: 0, maxWidth: 360 }}>{channelObject.clusterUrl}</Typography>
+                </Tooltip> : null}
             </Toolbar>
         </AppBar>
     )
